@@ -9,11 +9,13 @@ import {
 import {
   collection,
   doc,
+  getDoc,
   setDoc,
   updateDoc,
   deleteDoc,
   onSnapshot,
   serverTimestamp,
+  arrayUnion,
 } from 'firebase/firestore';
 import {
   Sparkles,
@@ -27,6 +29,9 @@ import {
   ChevronLeft,
   Copy,
   Trash2,
+  MessageCircle,
+  Send,
+  X,
 } from 'lucide-react';
 
 /* --- ПРАЗДНИЧНЫЕ СТИЛИ (ХВОЯ + ЗОЛОТО + СТЕКЛО) --- */
@@ -116,7 +121,7 @@ const SnowLayer = () => {
   );
 };
 
-/* --- БАЗОВЫЙ КАТАЛОГ (С ТЕГАМИ И СКЛАДАМИ В 3 ГОРОДАХ) --- */
+/* --- БАЗОВЫЙ КАТАЛОГ --- */
 const INITIAL_CATALOG = [
   {
     id: 'prod_cleanser_gentle',
@@ -208,7 +213,6 @@ const QUIZ_QUESTIONS = [
   { id: 20, title: 'В каком городе Абхазии вам удобнее всего получить заказ в пятницу?', options: [{ label: 'Гагра (ул. Абаата / ТЦ Континент)', val: 'gagra' }, { label: 'Гудаута (Центральная площадь)', val: 'gudauta' }, { label: 'Сухум (проспект Аиааира / Набережная)', val: 'sukhum' }] },
 ];
 
-/* --- АНАЛИЗАТОР ОТВЕТОВ --- */
 function analyzeSkinAnswers(answers) {
   let skinType = 'Нормальная / Комбинированная';
   const warnings = [];
@@ -247,24 +251,33 @@ function analyzeSkinAnswers(answers) {
 const ADMIN_EMAIL = 'mika.hh@mail.ru';
 const COSMETOLOGIST_DOMAIN = '@flax.ad';
 
+function getRoleByEmail(email) {
+  const clean = (email || '').trim().toLowerCase();
+  if (clean === ADMIN_EMAIL) return 'admin';
+  if (clean.endsWith(COSMETOLOGIST_DOMAIN)) return 'cosmetologist';
+  return 'client';
+}
+
 /* --- ОСНОВНОЙ КОМПОНЕНТ APP --- */
 function FlaxAppContent() {
   const [user, setUser] = useState(null);
+  const [userProfile, setUserProfile] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [view, setView] = useState('home');
   const [quizStep, setQuizStep] = useState(0);
   const [quizAnswers, setQuizAnswers] = useState({});
   const [analysis, setAnalysis] = useState(null);
   const [isDeliveryOpen, setIsDeliveryOpen] = useState(false);
+  const [chatOrderId, setChatOrderId] = useState(null);
   const [catalog, setCatalog] = useState(INITIAL_CATALOG);
   const [orders, setOrders] = useState([]);
   const [toastMessage, setToastMessage] = useState('');
 
   const userEmail = (user?.email || '').trim().toLowerCase();
-  const isAdmin = userEmail === ADMIN_EMAIL;
-  const isCosmetologist = userEmail.endsWith(COSMETOLOGIST_DOMAIN);
-  const canAccessCosmetologist = isAdmin || isCosmetologist;
-  const canAccessCourier = isAdmin;
+  const role = user ? getRoleByEmail(userEmail) : 'guest';
+  const isAdmin = role === 'admin';
+  const isCosmetologist = role === 'cosmetologist';
+  const isClient = role === 'client';
 
   const notify = (msg) => {
     setToastMessage(msg);
@@ -272,8 +285,18 @@ function FlaxAppContent() {
   };
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (currentUser) => {
+    const unsub = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
+      if (currentUser) {
+        try {
+          const snap = await getDoc(doc(db, 'users', currentUser.uid));
+          setUserProfile(snap.exists() ? snap.data() : null);
+        } catch (e) {
+          console.error('Profile load error:', e);
+        }
+      } else {
+        setUserProfile(null);
+      }
       setAuthReady(true);
     });
     return () => unsub();
@@ -285,14 +308,18 @@ function FlaxAppContent() {
       setView('auth');
       return;
     }
-    if (view === 'courier' && !canAccessCourier) {
-      setView('client');
+    if (view === 'courier' && !isAdmin) {
+      setView(isCosmetologist ? 'cosmetologist' : 'client');
       return;
     }
-    if (view === 'cosmetologist' && !canAccessCosmetologist) {
-      setView('client');
+    if (view === 'cosmetologist' && !isCosmetologist) {
+      setView(isAdmin ? 'courier' : 'client');
+      return;
     }
-  }, [authReady, user, view, canAccessCourier, canAccessCosmetologist]);
+    if (view === 'client' && (isAdmin || isCosmetologist)) {
+      setView(isAdmin ? 'courier' : 'cosmetologist');
+    }
+  }, [authReady, user, view, isAdmin, isCosmetologist]);
 
   useEffect(() => {
     if (!authReady) return;
@@ -325,6 +352,11 @@ function FlaxAppContent() {
         (o.email && userEmail && o.email.toLowerCase() === userEmail)
     );
   }, [orders, isAdmin, isCosmetologist, user, userEmail]);
+
+  const activeChatOrder = useMemo(
+    () => orders.find((o) => o.id === chatOrderId) || null,
+    [orders, chatOrderId]
+  );
 
   const handleAnswerSelect = (val) => {
     const curQ = QUIZ_QUESTIONS[quizStep];
@@ -359,15 +391,17 @@ function FlaxAppContent() {
         <div className="flex items-center space-x-2 text-xs sm:text-sm">
           {user ? (
             <>
-              <button onClick={() => setView('client')} className="glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20">
-                Кабинет
-              </button>
-              {canAccessCosmetologist && (
+              {isClient && (
+                <button onClick={() => setView('client')} className="glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20">
+                  Кабинет
+                </button>
+              )}
+              {isCosmetologist && (
                 <button onClick={() => setView('cosmetologist')} className="glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20">
                   Косметолог
                 </button>
               )}
-              {canAccessCourier && (
+              {isAdmin && (
                 <button onClick={() => setView('courier')} className="glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20">
                   Курьер / Админ
                 </button>
@@ -430,20 +464,22 @@ function FlaxAppContent() {
 
         {view === 'auth' && (
           <AuthView
-            onSuccess={(loggedUser) => {
-              const em = (loggedUser?.email || '').trim().toLowerCase();
+            onSuccess={(loggedUser, profileData) => {
+              if (profileData) setUserProfile(profileData);
+              const r = getRoleByEmail(loggedUser?.email);
               notify('Вы успешно вошли в систему');
-              if (em === ADMIN_EMAIL) setView('courier');
-              else if (em.endsWith(COSMETOLOGIST_DOMAIN)) setView('cosmetologist');
+              if (r === 'admin') setView('courier');
+              else if (r === 'cosmetologist') setView('cosmetologist');
               else setView('client');
             }}
           />
         )}
 
-        {view === 'client' && (
+        {view === 'client' && isClient && (
           <ClientCabinetView
             user={user}
             orders={visibleOrders}
+            onOpenChat={(orderId) => setChatOrderId(orderId)}
             onReorder={(order) => {
               setAnalysis({
                 skinType: order.skinType || 'Повторный подбор',
@@ -451,7 +487,7 @@ function FlaxAppContent() {
                 warnings: [],
                 products: [],
                 totalSum: Number(order.totalSum) || 8250,
-                preferredCity: order.city || 'sukhum',
+                preferredCity: order.city || userProfile?.city || 'sukhum',
               });
               setIsDeliveryOpen(true);
               notify(`Оформление повторного заказа «${order.set}»`);
@@ -459,16 +495,17 @@ function FlaxAppContent() {
           />
         )}
 
-        {view === 'cosmetologist' && canAccessCosmetologist && (
+        {view === 'cosmetologist' && isCosmetologist && (
           <CosmetologistView
             orders={visibleOrders}
             catalog={catalog}
             onUpdateCatalog={setCatalog}
+            onOpenChat={(orderId) => setChatOrderId(orderId)}
             notify={notify}
           />
         )}
 
-        {view === 'courier' && canAccessCourier && (
+        {view === 'courier' && isAdmin && (
           <CourierAdminView
             orders={visibleOrders}
             notify={notify}
@@ -480,13 +517,24 @@ function FlaxAppContent() {
         <DeliveryModal
           analysis={analysis}
           user={user}
+          userProfile={userProfile}
+          onProfileSaved={(updated) => setUserProfile((prev) => ({ ...(prev || {}), ...updated }))}
           onClose={() => setIsDeliveryOpen(false)}
           onError={(msg) => notify(msg)}
           onSuccess={(orderId) => {
             setIsDeliveryOpen(false);
             notify(`Заказ #${orderId.slice(-4)} успешно зарегистрирован на пятницу!`);
-            if (user) setView('client');
+            if (isClient) setView('client');
           }}
+        />
+      )}
+
+      {activeChatOrder && (
+        <OrderChatModal
+          order={activeChatOrder}
+          senderRole={isCosmetologist ? 'cosmetologist' : 'client'}
+          onClose={() => setChatOrderId(null)}
+          notify={notify}
         />
       )}
     </div>
@@ -684,24 +732,21 @@ function AuthView({ onSuccess }) {
       const normalizedEmail = email.trim().toLowerCase();
       if (isRegister) {
         const cred = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
-        const role =
-          normalizedEmail === ADMIN_EMAIL
-            ? 'admin'
-            : normalizedEmail.endsWith(COSMETOLOGIST_DOMAIN)
-              ? 'cosmetologist'
-              : 'client';
-        await setDoc(doc(db, 'users', cred.user.uid), {
+        const role = getRoleByEmail(normalizedEmail);
+        const profile = {
           name,
           phone,
           isWhatsAppSame,
           email: normalizedEmail,
           role,
           createdAt: serverTimestamp(),
-        });
-        onSuccess(cred.user);
+        };
+        await setDoc(doc(db, 'users', cred.user.uid), profile);
+        onSuccess(cred.user, profile);
       } else {
         const cred = await signInWithEmailAndPassword(auth, normalizedEmail, password);
-        onSuccess(cred.user);
+        const snap = await getDoc(doc(db, 'users', cred.user.uid));
+        onSuccess(cred.user, snap.exists() ? snap.data() : null);
       }
     } catch (err) {
       setError(err.message || 'Ошибка авторизации');
@@ -790,16 +835,26 @@ function AuthView({ onSuccess }) {
   );
 }
 
-/* --- 5. МОДАЛЬНОЕ ОКНО ДОСТАВКИ (DELIVERY MODAL) --- */
-function DeliveryModal({ analysis, user, onClose, onSuccess, onError }) {
-  const [name, setName] = useState(user?.displayName || '');
-  const [phone, setPhone] = useState('+7 ');
-  const [isWhatsAppSame, setIsWhatsAppSame] = useState(true);
-  const [city, setCity] = useState(analysis?.preferredCity || 'sukhum');
-  const [address, setAddress] = useState('');
-  const [slot, setSlot] = useState('14:00 - 18:00');
-  const [paymentMethod, setPaymentMethod] = useState('cash');
+/* --- 5. МОДАЛЬНОЕ ОКНО ДОСТАВКИ (С АВТОЗАПОЛНЕНИЕМ ПРОФИЛЯ) --- */
+function DeliveryModal({ analysis, user, userProfile, onProfileSaved, onClose, onSuccess, onError }) {
+  const [name, setName] = useState(userProfile?.name || user?.displayName || '');
+  const [phone, setPhone] = useState(userProfile?.phone || '+7 ');
+  const [isWhatsAppSame, setIsWhatsAppSame] = useState(userProfile?.isWhatsAppSame ?? true);
+  const [city, setCity] = useState(analysis?.preferredCity || userProfile?.city || 'sukhum');
+  const [address, setAddress] = useState(userProfile?.address || '');
+  const [slot, setSlot] = useState(userProfile?.fridaySlot || '14:00 - 18:00');
+  const [paymentMethod, setPaymentMethod] = useState(userProfile?.paymentMethod || 'cash');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (userProfile) {
+      setName((prev) => prev || userProfile.name || '');
+      setPhone((prev) => (prev && prev !== '+7 ' ? prev : userProfile.phone || '+7 '));
+      setIsWhatsAppSame(userProfile.isWhatsAppSame ?? true);
+      setAddress((prev) => prev || userProfile.address || '');
+      if (userProfile.city && !analysis?.preferredCity) setCity(userProfile.city);
+    }
+  }, [userProfile, analysis?.preferredCity]);
 
   const handleOrder = async (e) => {
     e.preventDefault();
@@ -822,11 +877,17 @@ function DeliveryModal({ analysis, user, onClose, onSuccess, onError }) {
       status: 'pending',
       rejectReason: '',
       cosmetologistComment: '',
+      messages: [],
       createdAt: new Date().toISOString(),
     };
 
     try {
       await setDoc(doc(db, 'orders', orderId), orderData);
+      if (user?.uid) {
+        const savedProfile = { name, phone, isWhatsAppSame, city, address, fridaySlot: slot, paymentMethod };
+        await setDoc(doc(db, 'users', user.uid), savedProfile, { merge: true });
+        onProfileSaved?.(savedProfile);
+      }
       setLoading(false);
       onSuccess(orderId);
     } catch (err) {
@@ -841,7 +902,9 @@ function DeliveryModal({ analysis, user, onClose, onSuccess, onError }) {
       <div className="glass-card relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl p-6 sm:p-8">
         <button onClick={onClose} className="absolute right-4 top-4 text-gray-400 hover:text-white">✕</button>
         <h3 className="text-xl font-bold text-[#e8cb7a]">Пятничная доставка по Абхазии</h3>
-        <p className="mt-1 text-xs text-gray-300">Курьер доставляет заказы еженедельно по пятницам.</p>
+        <p className="mt-1 text-xs text-gray-300">
+          {user ? 'Данные профиля подставляются автоматически и сохраняются.' : 'Курьер доставляет заказы еженедельно по пятницам.'}
+        </p>
 
         <form onSubmit={handleOrder} className="mt-6 space-y-4">
           <div>
@@ -946,8 +1009,110 @@ function DeliveryModal({ analysis, user, onClose, onSuccess, onError }) {
   );
 }
 
+/* --- МОДАЛЬНОЕ ОКНО ДИАЛОГА КЛИЕНТ <-> КОСМЕТОЛОГ --- */
+function OrderChatModal({ order, senderRole, onClose, notify }) {
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+
+  const messages = useMemo(() => {
+    const list = Array.isArray(order.messages) ? [...order.messages] : [];
+    if (list.length === 0 && order.cosmetologistComment) {
+      list.push({
+        id: 'legacy-comment',
+        sender: 'cosmetologist',
+        text: order.cosmetologistComment,
+        createdAt: order.createdAt || '',
+      });
+    }
+    return list;
+  }, [order]);
+
+  const handleSend = async (e) => {
+    e.preventDefault();
+    const clean = text.trim();
+    if (!clean) return;
+    setSending(true);
+    const msgObj = {
+      id: `msg-${Date.now()}`,
+      sender: senderRole,
+      text: clean,
+      createdAt: new Date().toISOString(),
+    };
+    const patch = { messages: arrayUnion(msgObj) };
+    if (senderRole === 'cosmetologist') patch.cosmetologistComment = clean;
+
+    try {
+      await updateDoc(doc(db, 'orders', order.id), patch);
+      setText('');
+    } catch (err) {
+      notify(`Ошибка отправки: ${err.code || err.message}`);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
+      <div className="glass-card flex max-h-[85vh] w-full max-w-lg flex-col rounded-3xl p-6">
+        <div className="flex items-center justify-between border-b border-[#d4af37]/20 pb-3">
+          <div>
+            <h3 className="text-base font-bold text-[#e8cb7a]">Диалог по заказу {order.orderId}</h3>
+            <p className="text-xs text-gray-300">{order.name} • {order.set}</p>
+          </div>
+          <button onClick={onClose} className="text-gray-400 hover:text-white">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="my-4 flex-1 space-y-2.5 overflow-y-auto pr-1">
+          {messages.length === 0 ? (
+            <p className="py-8 text-center text-xs text-gray-400">Сообщений пока нет. Напишите первый совет или вопрос.</p>
+          ) : (
+            messages.map((m) => {
+              const isCosm = m.sender === 'cosmetologist';
+              return (
+                <div
+                  key={m.id}
+                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs ${
+                    isCosm
+                      ? 'bg-[#d4af37]/20 text-[#fff8e1] border border-[#d4af37]/40'
+                      : 'ml-auto bg-[#06150f]/90 text-gray-100 border border-emerald-700/40'
+                  }`}
+                >
+                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#e8cb7a]">
+                    {isCosm ? 'Косметолог' : 'Клиент'}
+                  </div>
+                  <div className="leading-relaxed">{m.text}</div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <form onSubmit={handleSend} className="flex space-x-2 border-t border-[#d4af37]/20 pt-3">
+          <input
+            type="text"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={senderRole === 'cosmetologist' ? 'Написать совет клиенту...' : 'Ответить косметологу...'}
+            className="glass-input flex-1 rounded-xl px-3.5 py-2 text-xs sm:text-sm"
+          />
+          <button
+            type="submit"
+            disabled={sending || !text.trim()}
+            className="btn-gold flex items-center space-x-1 rounded-xl px-4 py-2 text-xs disabled:opacity-50"
+          >
+            <Send className="h-4 w-4" />
+            <span>Отправить</span>
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 /* --- 6. КАБИНЕТ КЛИЕНТА (CLIENT CABINET) --- */
-function ClientCabinetView({ user, orders, onReorder }) {
+function ClientCabinetView({ user, orders, onReorder, onOpenChat }) {
   return (
     <div className="space-y-6">
       <div className="glass-card flex items-center justify-between rounded-3xl p-6">
@@ -964,31 +1129,42 @@ function ClientCabinetView({ user, orders, onReorder }) {
           <p className="text-xs text-gray-400">У вас пока нет оформленных заказов.</p>
         ) : (
           <div className="space-y-3">
-            {orders.map((o) => (
-              <div key={o.id} className="flex flex-col justify-between rounded-2xl border border-[#d4af37]/20 bg-[#06150f]/60 p-4 sm:flex-row sm:items-center">
-                <div className="space-y-1">
-                  <div className="flex items-center space-x-2">
-                    <span className="font-bold text-[#e8cb7a]">{o.set}</span>
-                    <span className="text-xs text-gray-400">({o.orderId})</span>
+            {orders.map((o) => {
+              const msgCount = Array.isArray(o.messages) ? o.messages.length : 0;
+              const hasAdvice = Boolean(o.cosmetologistComment) || msgCount > 0;
+              return (
+                <div key={o.id} className="flex flex-col justify-between gap-3 rounded-2xl border border-[#d4af37]/20 bg-[#06150f]/60 p-4 sm:flex-row sm:items-center">
+                  <div className="space-y-1">
+                    <div className="flex items-center space-x-2">
+                      <span className="font-bold text-[#e8cb7a]">{o.set}</span>
+                      <span className="text-xs text-gray-400">({o.orderId})</span>
+                    </div>
+                    <div className="text-xs text-gray-300">
+                      {o.city?.toUpperCase()} • {o.fridaySlot} • {o.totalSum} ₽
+                    </div>
+                    {o.cosmetologistComment && (
+                      <div className="text-xs italic text-[#d4af37]">Совет косметолога: {o.cosmetologistComment}</div>
+                    )}
                   </div>
-                  <div className="text-xs text-gray-300">
-                    {o.city?.toUpperCase()} • {o.fridaySlot} • {o.totalSum} ₽
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => onOpenChat(o.id)}
+                      className="glass-pill flex items-center space-x-1.5 rounded-full px-3.5 py-1.5 text-xs text-[#e8cb7a] hover:bg-[#d4af37]/20"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      <span>{hasAdvice ? `Диалог (${Math.max(msgCount, 1)})` : 'Чат'}</span>
+                    </button>
+                    <button
+                      onClick={() => onReorder(o)}
+                      className="btn-gold flex items-center space-x-1.5 rounded-full px-4 py-1.5 text-xs font-semibold"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      <span>Повторить заказ</span>
+                    </button>
                   </div>
-                  {o.cosmetologistComment && (
-                    <div className="text-xs italic text-[#d4af37]">Совет косметолога: {o.cosmetologistComment}</div>
-                  )}
                 </div>
-                <div className="mt-3 sm:mt-0">
-                  <button
-                    onClick={() => onReorder(o)}
-                    className="btn-gold flex items-center space-x-1.5 rounded-full px-4 py-1.5 text-xs font-semibold"
-                  >
-                    <RefreshCw className="h-3 w-3" />
-                    <span>Повторить заказ</span>
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -997,10 +1173,8 @@ function ClientCabinetView({ user, orders, onReorder }) {
 }
 
 /* --- 7. ПАНЕЛЬ КОСМЕТОЛОГА (COSMETOLOGIST VIEW) --- */
-function CosmetologistView({ orders, catalog, onUpdateCatalog, notify }) {
+function CosmetologistView({ orders, catalog, onUpdateCatalog, onOpenChat, notify }) {
   const [filter, setFilter] = useState('all');
-  const [editingCommentId, setEditingCommentId] = useState(null);
-  const [commentText, setCommentText] = useState('');
 
   const filteredOrders = useMemo(() => {
     let list = [...orders];
@@ -1008,16 +1182,6 @@ function CosmetologistView({ orders, catalog, onUpdateCatalog, notify }) {
     if (filter === 'rejected') list = list.filter((o) => o.status === 'rejected');
     return list.sort((a, b) => (a.status === 'rejected' ? -1 : 1));
   }, [orders, filter]);
-
-  const handleSaveComment = async (orderId) => {
-    try {
-      await updateDoc(doc(db, 'orders', orderId), { cosmetologistComment: commentText });
-      notify('Рекомендация косметолога сохранена');
-    } catch (e) {
-      notify(`Ошибка сохранения: ${e.code || e.message}`);
-    }
-    setEditingCommentId(null);
-  };
 
   const toggleProductVisibility = (prodId) => {
     onUpdateCatalog(catalog.map((p) => (p.id === prodId ? { ...p, visible: !p.visible } : p)));
@@ -1040,7 +1204,7 @@ function CosmetologistView({ orders, catalog, onUpdateCatalog, notify }) {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h2 className="text-xl font-bold text-[#e8cb7a]">Экспертная панель косметолога</h2>
-          <p className="text-xs text-gray-300">Анализ типов кожи, комментарии и остатки складов</p>
+          <p className="text-xs text-gray-300">Анализ типов кожи, диалоги с клиентами и остатки складов</p>
         </div>
         <div className="flex items-center space-x-2">
           <button onClick={() => setFilter('all')} className={`rounded-xl px-3 py-1.5 text-xs ${filter === 'all' ? 'bg-[#d4af37] font-semibold text-black' : 'glass-pill text-gray-300'}`}>Все</button>
@@ -1056,47 +1220,34 @@ function CosmetologistView({ orders, catalog, onUpdateCatalog, notify }) {
         {filteredOrders.length === 0 ? (
           <p className="py-4 text-center text-xs text-gray-400">Нет заказов в данной выборке</p>
         ) : (
-          filteredOrders.map((o) => (
-            <div key={o.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="font-bold text-[#e8cb7a]">{o.name}</span> <span className="text-xs text-gray-400">({o.phone})</span>
-                  <div className="text-xs text-gray-300">Набор: {o.set} • {o.city?.toUpperCase()} • {o.fridaySlot}</div>
+          filteredOrders.map((o) => {
+            const msgCount = Array.isArray(o.messages) ? o.messages.length : 0;
+            return (
+              <div key={o.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-bold text-[#e8cb7a]">{o.name}</span> <span className="text-xs text-gray-400">({o.phone})</span>
+                    <div className="text-xs text-gray-300">Набор: {o.set} • {o.city?.toUpperCase()} • {o.fridaySlot}</div>
+                  </div>
+                  <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ${o.status === 'rejected' ? 'border border-red-700 bg-red-950 text-red-200' : 'border border-emerald-700 bg-emerald-950 text-emerald-200'}`}>
+                    {o.status === 'rejected' ? 'Не подошло / Отказ' : o.status}
+                  </span>
                 </div>
-                <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ${o.status === 'rejected' ? 'border border-red-700 bg-red-950 text-red-200' : 'border border-emerald-700 bg-emerald-950 text-emerald-200'}`}>
-                  {o.status === 'rejected' ? 'Не подошло / Отказ' : o.status}
-                </span>
-              </div>
-              {editingCommentId === o.id ? (
-                <div className="flex space-x-2">
-                  <input
-                    type="text"
-                    value={commentText}
-                    onChange={(e) => setCommentText(e.target.value)}
-                    placeholder="Совет по нанесению крем-барьера..."
-                    className="glass-input flex-1 rounded-xl px-3 py-1.5 text-xs"
-                  />
-                  <button onClick={() => handleSaveComment(o.id)} className="btn-gold rounded-xl px-3 py-1 text-xs">ОК</button>
-                  <button onClick={() => setEditingCommentId(null)} className="glass-pill rounded-xl px-2 py-1 text-xs text-gray-300">Отмена</button>
-                </div>
-              ) : (
                 <div className="flex items-center justify-between text-xs">
                   <span className="italic text-gray-400">
-                    {o.cosmetologistComment ? `Рекомендация: ${o.cosmetologistComment}` : 'Рекомендация ещё не добавлена'}
+                    {o.cosmetologistComment ? `Последний совет: ${o.cosmetologistComment}` : 'Диалог ещё не начат'}
                   </span>
                   <button
-                    onClick={() => {
-                      setEditingCommentId(o.id);
-                      setCommentText(o.cosmetologistComment || '');
-                    }}
-                    className="text-[#e8cb7a] underline hover:text-[#fff8e1]"
+                    onClick={() => onOpenChat(o.id)}
+                    className="glass-pill flex items-center space-x-1 rounded-full px-3 py-1 text-[#e8cb7a] hover:bg-[#d4af37]/20"
                   >
-                    {o.cosmetologistComment ? 'Изменить' : '+ Совет'}
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    <span>{msgCount > 0 ? `Открыть чат (${msgCount})` : '+ Дать совет / Чат'}</span>
                   </button>
                 </div>
-              )}
-            </div>
-          ))
+              </div>
+            );
+          })
         )}
       </div>
 
