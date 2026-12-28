@@ -11,6 +11,7 @@ import {
   doc,
   setDoc,
   updateDoc,
+  deleteDoc,
   onSnapshot,
   serverTimestamp,
 } from 'firebase/firestore';
@@ -243,9 +244,13 @@ function analyzeSkinAnswers(answers) {
   return { skinType, recommendedSet, warnings, products, totalSum, preferredCity: answers[20] || 'sukhum' };
 }
 
+const ADMIN_EMAIL = 'mika.hh@mail.ru';
+const COSMETOLOGIST_DOMAIN = '@flax.ad';
+
 /* --- ОСНОВНОЙ КОМПОНЕНТ APP --- */
 function FlaxAppContent() {
   const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
   const [view, setView] = useState('home');
   const [quizStep, setQuizStep] = useState(0);
   const [quizAnswers, setQuizAnswers] = useState({});
@@ -255,14 +260,42 @@ function FlaxAppContent() {
   const [orders, setOrders] = useState([]);
   const [toastMessage, setToastMessage] = useState('');
 
+  const userEmail = (user?.email || '').trim().toLowerCase();
+  const isAdmin = userEmail === ADMIN_EMAIL;
+  const isCosmetologist = userEmail.endsWith(COSMETOLOGIST_DOMAIN);
+  const canAccessCosmetologist = isAdmin || isCosmetologist;
+  const canAccessCourier = isAdmin;
+
+  const notify = (msg) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(''), 3800);
+  };
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
+      setAuthReady(true);
     });
     return () => unsub();
   }, []);
 
   useEffect(() => {
+    if (!authReady) return;
+    if (!user && (view === 'client' || view === 'cosmetologist' || view === 'courier')) {
+      setView('auth');
+      return;
+    }
+    if (view === 'courier' && !canAccessCourier) {
+      setView('client');
+      return;
+    }
+    if (view === 'cosmetologist' && !canAccessCosmetologist) {
+      setView('client');
+    }
+  }, [authReady, user, view, canAccessCourier, canAccessCosmetologist]);
+
+  useEffect(() => {
+    if (!authReady) return;
     try {
       const colRef = collection(db, 'orders');
       const unsubOrders = onSnapshot(
@@ -272,18 +305,26 @@ function FlaxAppContent() {
           snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
           setOrders(list);
         },
-        () => {}
+        (err) => {
+          console.error('Orders read error:', err);
+          notify(`Ошибка чтения заказов: ${err.code || err.message}`);
+        }
       );
       return () => unsubOrders();
     } catch (e) {
       console.error(e);
     }
-  }, []);
+  }, [authReady, user?.uid]);
 
-  const notify = (msg) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(''), 3500);
-  };
+  const visibleOrders = useMemo(() => {
+    if (isAdmin || isCosmetologist) return orders;
+    if (!user) return [];
+    return orders.filter(
+      (o) =>
+        o.userId === user.uid ||
+        (o.email && userEmail && o.email.toLowerCase() === userEmail)
+    );
+  }, [orders, isAdmin, isCosmetologist, user, userEmail]);
 
   const handleAnswerSelect = (val) => {
     const curQ = QUIZ_QUESTIONS[quizStep];
@@ -321,12 +362,16 @@ function FlaxAppContent() {
               <button onClick={() => setView('client')} className="glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20">
                 Кабинет
               </button>
-              <button onClick={() => setView('cosmetologist')} className="glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20">
-                Косметолог
-              </button>
-              <button onClick={() => setView('courier')} className="glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20">
-                Курьер / Админ
-              </button>
+              {canAccessCosmetologist && (
+                <button onClick={() => setView('cosmetologist')} className="glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20">
+                  Косметолог
+                </button>
+              )}
+              {canAccessCourier && (
+                <button onClick={() => setView('courier')} className="glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20">
+                  Курьер / Админ
+                </button>
+              )}
               <button onClick={() => signOut(auth)} className="rounded-full p-1.5 text-red-300 hover:bg-red-950/40" title="Выход">
                 <LogOut className="h-4 w-4" />
               </button>
@@ -385,9 +430,12 @@ function FlaxAppContent() {
 
         {view === 'auth' && (
           <AuthView
-            onSuccess={() => {
+            onSuccess={(loggedUser) => {
+              const em = (loggedUser?.email || '').trim().toLowerCase();
               notify('Вы успешно вошли в систему');
-              setView('client');
+              if (em === ADMIN_EMAIL) setView('courier');
+              else if (em.endsWith(COSMETOLOGIST_DOMAIN)) setView('cosmetologist');
+              else setView('client');
             }}
           />
         )}
@@ -395,26 +443,34 @@ function FlaxAppContent() {
         {view === 'client' && (
           <ClientCabinetView
             user={user}
-            orders={orders.filter((o) => o.userId === user?.uid || o.phone === user?.phoneNumber)}
+            orders={visibleOrders}
             onReorder={(order) => {
+              setAnalysis({
+                skinType: order.skinType || 'Повторный подбор',
+                recommendedSet: order.set,
+                warnings: [],
+                products: [],
+                totalSum: Number(order.totalSum) || 8250,
+                preferredCity: order.city || 'sukhum',
+              });
               setIsDeliveryOpen(true);
               notify(`Оформление повторного заказа «${order.set}»`);
             }}
           />
         )}
 
-        {view === 'cosmetologist' && (
+        {view === 'cosmetologist' && canAccessCosmetologist && (
           <CosmetologistView
-            orders={orders}
+            orders={visibleOrders}
             catalog={catalog}
             onUpdateCatalog={setCatalog}
             notify={notify}
           />
         )}
 
-        {view === 'courier' && (
+        {view === 'courier' && canAccessCourier && (
           <CourierAdminView
-            orders={orders}
+            orders={visibleOrders}
             notify={notify}
           />
         )}
@@ -425,6 +481,7 @@ function FlaxAppContent() {
           analysis={analysis}
           user={user}
           onClose={() => setIsDeliveryOpen(false)}
+          onError={(msg) => notify(msg)}
           onSuccess={(orderId) => {
             setIsDeliveryOpen(false);
             notify(`Заказ #${orderId.slice(-4)} успешно зарегистрирован на пятницу!`);
@@ -624,19 +681,28 @@ function AuthView({ onSuccess }) {
     e.preventDefault();
     setError('');
     try {
+      const normalizedEmail = email.trim().toLowerCase();
       if (isRegister) {
-        const cred = await createUserWithEmailAndPassword(auth, email, password);
+        const cred = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
+        const role =
+          normalizedEmail === ADMIN_EMAIL
+            ? 'admin'
+            : normalizedEmail.endsWith(COSMETOLOGIST_DOMAIN)
+              ? 'cosmetologist'
+              : 'client';
         await setDoc(doc(db, 'users', cred.user.uid), {
           name,
           phone,
           isWhatsAppSame,
-          email,
+          email: normalizedEmail,
+          role,
           createdAt: serverTimestamp(),
         });
+        onSuccess(cred.user);
       } else {
-        await signInWithEmailAndPassword(auth, email, password);
+        const cred = await signInWithEmailAndPassword(auth, normalizedEmail, password);
+        onSuccess(cred.user);
       }
-      onSuccess();
     } catch (err) {
       setError(err.message || 'Ошибка авторизации');
     }
@@ -725,7 +791,7 @@ function AuthView({ onSuccess }) {
 }
 
 /* --- 5. МОДАЛЬНОЕ ОКНО ДОСТАВКИ (DELIVERY MODAL) --- */
-function DeliveryModal({ analysis, user, onClose, onSuccess }) {
+function DeliveryModal({ analysis, user, onClose, onSuccess, onError }) {
   const [name, setName] = useState(user?.displayName || '');
   const [phone, setPhone] = useState('+7 ');
   const [isWhatsAppSame, setIsWhatsAppSame] = useState(true);
@@ -742,6 +808,7 @@ function DeliveryModal({ analysis, user, onClose, onSuccess }) {
     const orderData = {
       orderId,
       userId: user?.uid || 'guest',
+      email: (user?.email || '').trim().toLowerCase(),
       name,
       phone,
       isWhatsAppSame,
@@ -750,6 +817,7 @@ function DeliveryModal({ analysis, user, onClose, onSuccess }) {
       fridaySlot: slot,
       paymentMethod,
       set: analysis?.recommendedSet || 'Зимний старт & Увлажнение',
+      skinType: analysis?.skinType || 'Не указан',
       totalSum: analysis?.totalSum || 8250,
       status: 'pending',
       rejectReason: '',
@@ -759,11 +827,13 @@ function DeliveryModal({ analysis, user, onClose, onSuccess }) {
 
     try {
       await setDoc(doc(db, 'orders', orderId), orderData);
+      setLoading(false);
+      onSuccess(orderId);
     } catch (err) {
-      console.warn('Локальный fallback сохранения заказа:', err);
+      console.error('Order save error:', err);
+      setLoading(false);
+      onError?.(`Не удалось сохранить заказ в базе: ${err.code || err.message}`);
     }
-    setLoading(false);
-    onSuccess(orderId);
   };
 
   return (
@@ -944,7 +1014,7 @@ function CosmetologistView({ orders, catalog, onUpdateCatalog, notify }) {
       await updateDoc(doc(db, 'orders', orderId), { cosmetologistComment: commentText });
       notify('Рекомендация косметолога сохранена');
     } catch (e) {
-      notify('Сохранено локально');
+      notify(`Ошибка сохранения: ${e.code || e.message}`);
     }
     setEditingCommentId(null);
   };
@@ -955,8 +1025,14 @@ function CosmetologistView({ orders, catalog, onUpdateCatalog, notify }) {
   };
 
   const handleClearHistory = async () => {
-    if (!window.confirm('Очистить завершённые и отклонённые заказы?')) return;
-    notify('История очищена');
+    if (!window.confirm('Удалить из базы завершённые и отклонённые заказы?')) return;
+    const targets = orders.filter((o) => o.status === 'completed' || o.status === 'rejected');
+    try {
+      await Promise.all(targets.map((o) => deleteDoc(doc(db, 'orders', o.id))));
+      notify(`Удалено заказов: ${targets.length}`);
+    } catch (e) {
+      notify(`Ошибка очистки: ${e.code || e.message}`);
+    }
   };
 
   return (
@@ -1091,13 +1167,18 @@ function CourierAdminView({ orders, notify }) {
       await updateDoc(doc(db, 'orders', orderId), { status: newStatus });
       notify('Статус доставки обновлён');
     } catch (e) {
-      notify('Статус обновлён локально');
+      notify(`Ошибка обновления: ${e.code || e.message}`);
     }
   };
 
-  const handleClearDelivered = () => {
-    if (window.confirm('Очистить все доставленные заказы?')) {
-      notify('Доставленные заказы удалены');
+  const handleClearDelivered = async () => {
+    if (!window.confirm('Удалить из базы все доставленные заказы?')) return;
+    const delivered = orders.filter((o) => o.status === 'completed');
+    try {
+      await Promise.all(delivered.map((o) => deleteDoc(doc(db, 'orders', o.id))));
+      notify(`Удалено доставленных заказов: ${delivered.length}`);
+    } catch (e) {
+      notify(`Ошибка очистки: ${e.code || e.message}`);
     }
   };
 
