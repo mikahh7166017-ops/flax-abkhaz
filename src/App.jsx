@@ -13,6 +13,8 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  query,
+  where,
   onSnapshot,
   serverTimestamp,
   arrayUnion,
@@ -270,7 +272,8 @@ function FlaxAppContent() {
   const [isDeliveryOpen, setIsDeliveryOpen] = useState(false);
   const [chatOrderId, setChatOrderId] = useState(null);
   const [catalog, setCatalog] = useState(INITIAL_CATALOG);
-  const [orders, setOrders] = useState([]);
+  const [ordersByUid, setOrdersByUid] = useState([]);
+  const [ordersByEmail, setOrdersByEmail] = useState([]);
   const [toastMessage, setToastMessage] = useState('');
 
   const userEmail = (user?.email || '').trim().toLowerCase();
@@ -296,6 +299,8 @@ function FlaxAppContent() {
         }
       } else {
         setUserProfile(null);
+        setOrdersByUid([]);
+        setOrdersByEmail([]);
       }
       setAuthReady(true);
     });
@@ -304,7 +309,7 @@ function FlaxAppContent() {
 
   useEffect(() => {
     if (!authReady) return;
-    if (!user && (view === 'client' || view === 'cosmetologist' || view === 'courier')) {
+    if (!user && (view === 'client' || view === 'cosmetologist' || view === 'courier' || view === 'chats')) {
       setView('auth');
       return;
     }
@@ -316,42 +321,75 @@ function FlaxAppContent() {
       setView(isAdmin ? 'courier' : 'client');
       return;
     }
+    if (view === 'chats' && isAdmin) {
+      setView('courier');
+      return;
+    }
     if (view === 'client' && (isAdmin || isCosmetologist)) {
       setView(isAdmin ? 'courier' : 'cosmetologist');
     }
   }, [authReady, user, view, isAdmin, isCosmetologist]);
 
   useEffect(() => {
-    if (!authReady) return;
-    try {
-      const colRef = collection(db, 'orders');
-      const unsubOrders = onSnapshot(
+    if (!authReady || !user) return;
+    const colRef = collection(db, 'orders');
+
+    if (isAdmin || isCosmetologist) {
+      const unsubAll = onSnapshot(
         colRef,
         (snap) => {
           const list = [];
           snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
-          setOrders(list);
+          setOrdersByUid(list);
+          setOrdersByEmail([]);
         },
         (err) => {
           console.error('Orders read error:', err);
           notify(`Ошибка чтения заказов: ${err.code || err.message}`);
         }
       );
-      return () => unsubOrders();
-    } catch (e) {
-      console.error(e);
+      return () => unsubAll();
     }
-  }, [authReady, user?.uid]);
 
-  const visibleOrders = useMemo(() => {
-    if (isAdmin || isCosmetologist) return orders;
-    if (!user) return [];
-    return orders.filter(
-      (o) =>
-        o.userId === user.uid ||
-        (o.email && userEmail && o.email.toLowerCase() === userEmail)
+    const unsubUid = onSnapshot(
+      query(colRef, where('userId', '==', user.uid)),
+      (snap) => {
+        const list = [];
+        snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+        setOrdersByUid(list);
+      },
+      (err) => {
+        console.error('Orders by uid error:', err);
+        notify(`Ошибка чтения заказов: ${err.code || err.message}`);
+      }
     );
-  }, [orders, isAdmin, isCosmetologist, user, userEmail]);
+
+    const unsubEmail = userEmail
+      ? onSnapshot(
+          query(colRef, where('email', '==', userEmail)),
+          (snap) => {
+            const list = [];
+            snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+            setOrdersByEmail(list);
+          },
+          (err) => {
+            console.error('Orders by email error:', err);
+          }
+        )
+      : () => {};
+
+    return () => {
+      unsubUid();
+      unsubEmail();
+    };
+  }, [authReady, user?.uid, userEmail, isAdmin, isCosmetologist]);
+
+  const orders = useMemo(() => {
+    const map = new Map();
+    ordersByUid.forEach((o) => map.set(o.id, o));
+    ordersByEmail.forEach((o) => map.set(o.id, o));
+    return Array.from(map.values());
+  }, [ordersByUid, ordersByEmail]);
 
   const activeChatOrder = useMemo(
     () => orders.find((o) => o.id === chatOrderId) || null,
@@ -392,14 +430,26 @@ function FlaxAppContent() {
           {user ? (
             <>
               {isClient && (
-                <button onClick={() => setView('client')} className="glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20">
-                  Кабинет
-                </button>
+                <>
+                  <button onClick={() => setView('client')} className="glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20">
+                    Кабинет
+                  </button>
+                  <button onClick={() => setView('chats')} className="glass-pill flex items-center space-x-1 rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20">
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    <span>Чаты</span>
+                  </button>
+                </>
               )}
               {isCosmetologist && (
-                <button onClick={() => setView('cosmetologist')} className="glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20">
-                  Косметолог
-                </button>
+                <>
+                  <button onClick={() => setView('cosmetologist')} className="glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20">
+                    Косметолог
+                  </button>
+                  <button onClick={() => setView('chats')} className="glass-pill flex items-center space-x-1 rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20">
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    <span>Чаты</span>
+                  </button>
+                </>
               )}
               {isAdmin && (
                 <button onClick={() => setView('courier')} className="glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20">
@@ -478,7 +528,7 @@ function FlaxAppContent() {
         {view === 'client' && isClient && (
           <ClientCabinetView
             user={user}
-            orders={visibleOrders}
+            orders={orders}
             onOpenChat={(orderId) => setChatOrderId(orderId)}
             onReorder={(order) => {
               setAnalysis({
@@ -495,9 +545,17 @@ function FlaxAppContent() {
           />
         )}
 
+        {view === 'chats' && (isClient || isCosmetologist) && (
+          <ChatsListView
+            orders={orders}
+            role={role}
+            onOpenChat={(orderId) => setChatOrderId(orderId)}
+          />
+        )}
+
         {view === 'cosmetologist' && isCosmetologist && (
           <CosmetologistView
-            orders={visibleOrders}
+            orders={orders}
             catalog={catalog}
             onUpdateCatalog={setCatalog}
             onOpenChat={(orderId) => setChatOrderId(orderId)}
@@ -507,7 +565,7 @@ function FlaxAppContent() {
 
         {view === 'courier' && isAdmin && (
           <CourierAdminView
-            orders={visibleOrders}
+            orders={orders}
             notify={notify}
           />
         )}
@@ -1009,6 +1067,61 @@ function DeliveryModal({ analysis, user, userProfile, onProfileSaved, onClose, o
   );
 }
 
+/* --- РАЗДЕЛ «ЧАТЫ» (СПИСОК ДИАЛОГОВ ПО КЛИЕНТАМ) --- */
+function ChatsListView({ orders, role, onOpenChat }) {
+  const threads = useMemo(() => {
+    return [...orders].sort((a, b) => {
+      const aMsgs = Array.isArray(a.messages) ? a.messages : [];
+      const bMsgs = Array.isArray(b.messages) ? b.messages : [];
+      const aTime = aMsgs[aMsgs.length - 1]?.createdAt || a.createdAt || '';
+      const bTime = bMsgs[bMsgs.length - 1]?.createdAt || b.createdAt || '';
+      return bTime.localeCompare(aTime);
+    });
+  }, [orders]);
+
+  return (
+    <div className="space-y-6">
+      <div className="glass-card rounded-3xl p-6">
+        <h2 className="text-xl font-bold text-[#e8cb7a]">Чаты с клиентами</h2>
+        <p className="text-xs text-gray-300">
+          {role === 'cosmetologist'
+            ? 'Выберите клиента, чтобы продолжить переписку по заказу'
+            : 'Ваши диалоги с косметологом по заказам'}
+        </p>
+      </div>
+
+      <div className="glass-card divide-y divide-[#d4af37]/20 rounded-3xl p-6">
+        {threads.length === 0 ? (
+          <p className="py-6 text-center text-xs text-gray-400">Пока нет активных диалогов.</p>
+        ) : (
+          threads.map((o) => {
+            const msgs = Array.isArray(o.messages) ? o.messages : [];
+            const lastMsg = msgs[msgs.length - 1]?.text || o.cosmetologistComment || 'Сообщений пока нет';
+            return (
+              <button
+                key={o.id}
+                onClick={() => onOpenChat(o.id)}
+                className="flex w-full items-center justify-between gap-4 py-4 text-left first:pt-0 last:pb-0 hover:opacity-90"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center space-x-2">
+                    <span className="truncate font-bold text-[#e8cb7a]">{o.name || o.email}</span>
+                    <span className="text-xs text-gray-400">{o.orderId}</span>
+                  </div>
+                  <p className="truncate text-xs text-gray-300">{lastMsg}</p>
+                </div>
+                <span className="glass-pill flex-shrink-0 rounded-full px-3 py-1 text-xs text-[#e8cb7a]">
+                  Чат ({Math.max(msgs.length, o.cosmetologistComment ? 1 : 0)})
+                </span>
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
 /* --- МОДАЛЬНОЕ ОКНО ДИАЛОГА КЛИЕНТ <-> КОСМЕТОЛОГ --- */
 function OrderChatModal({ order, senderRole, onClose, notify }) {
   const [text, setText] = useState('');
@@ -1075,8 +1188,8 @@ function OrderChatModal({ order, senderRole, onClose, notify }) {
                   key={m.id}
                   className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs ${
                     isCosm
-                      ? 'bg-[#d4af37]/20 text-[#fff8e1] border border-[#d4af37]/40'
-                      : 'ml-auto bg-[#06150f]/90 text-gray-100 border border-emerald-700/40'
+                      ? 'border border-[#d4af37]/40 bg-[#d4af37]/20 text-[#fff8e1]'
+                      : 'ml-auto border border-emerald-700/40 bg-[#06150f]/90 text-gray-100'
                   }`}
                 >
                   <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#e8cb7a]">
