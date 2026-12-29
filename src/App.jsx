@@ -37,6 +37,11 @@ import {
   X,
   Save,
   Package,
+  ShoppingBag,
+  Plus,
+  Minus,
+  Edit3,
+  Image as ImageIcon,
 } from 'lucide-react';
 
 /* --- ПРАЗДНИЧНЫЕ СТИЛИ (ХВОЯ + ЗОЛОТО + СТЕКЛО) --- */
@@ -132,28 +137,31 @@ const PRICE_TIERS = [
   { id: 'premium', label: 'Дорогой', short: 'Royal' },
 ];
 
+const STEP_LABELS = {
+  cleanser: 'Очищение',
+  tonic: 'Тоник',
+  serum: 'Сыворотка',
+  cream: 'Крем',
+  spf: 'SPF',
+};
+
 const INITIAL_CATALOG = [
-  // Очищение
-  { id: 'prod_cleanser_budget', name: 'Пенка мягкая Flax Start', step: 'cleanser', tier: 'budget', price: 1200, tags: ['dry', 'sensitive', 'normal'], visible: true },
-  { id: 'prod_cleanser_mid', name: 'Пенка деликатная Flax Cleanser', step: 'cleanser', tier: 'mid', price: 1650, tags: ['dry', 'sensitive', 'normal'], visible: true },
-  { id: 'prod_cleanser_premium', name: 'Энзимный мусс Royal Flax', step: 'cleanser', tier: 'premium', price: 2500, tags: ['dry', 'sensitive', 'aging', 'royal'], visible: true },
-  { id: 'prod_cleanser_acne_mid', name: 'Очищающий гель Flax Pure Salicylic', step: 'cleanser', tier: 'mid', price: 1750, tags: ['oily', 'acne', 'combination'], visible: true },
-  // Тонизация
-  { id: 'prod_tonic_budget', name: 'Тоник освежающий Flax Base', step: 'tonic', tier: 'budget', price: 1050, tags: ['dry', 'sensitive', 'normal', 'combination'], visible: true },
-  { id: 'prod_tonic_mid', name: 'Гидролат-тоник Новогоднее увлажнение', step: 'tonic', tier: 'mid', price: 1450, tags: ['dry', 'sensitive', 'normal', 'combination'], visible: true },
-  { id: 'prod_tonic_premium', name: 'Эссенция-мист Gold Dew', step: 'tonic', tier: 'premium', price: 2300, tags: ['aging', 'royal', 'dull'], visible: true },
-  // Актив / Сыворотка / Маска
-  { id: 'prod_serum_budget', name: 'Гель-сыворотка Aqua Lite', step: 'serum', tier: 'budget', price: 1850, tags: ['oily', 'combination', 'normal'], visible: true },
-  { id: 'prod_serum_mid', name: 'Сыворотка Зимнее Сияние с Витамином С', step: 'serum', tier: 'mid', price: 2900, tags: ['pigment', 'aging', 'normal', 'dull'], visible: true },
-  { id: 'prod_serum_premium', name: 'Золотая лифтинг-маска Royal Gold 2027', step: 'serum', tier: 'premium', price: 4200, tags: ['aging', 'dry', 'royal'], visible: true },
-  // Крем
-  { id: 'prod_cream_budget', name: 'Крем базовый Зимний комфорт', step: 'cream', tier: 'budget', price: 1700, tags: ['dry', 'sensitive', 'winter'], visible: true },
-  { id: 'prod_cream_mid', name: 'Питательный барьерный крем Зимняя Хвоя', step: 'cream', tier: 'mid', price: 2600, tags: ['dry', 'sensitive', 'winter', 'oily', 'combination'], visible: true },
-  { id: 'prod_cream_premium', name: 'Регенерирующий крем Royal Barrier', step: 'cream', tier: 'premium', price: 3900, tags: ['aging', 'dry', 'royal', 'winter'], visible: true },
-  // SPF
-  { id: 'prod_spf_budget', name: 'Флюид SPF 50 Daily', step: 'spf', tier: 'budget', price: 1500, tags: ['all', 'spf'], visible: true },
-  { id: 'prod_spf_mid', name: 'Защитный крем Flax Velvet SPF 50+', step: 'spf', tier: 'mid', price: 2200, tags: ['all', 'spf', 'pigment', 'winter'], visible: true },
-  { id: 'prod_spf_premium', name: 'Антивозрастной экран Gold SPF 50+', step: 'spf', tier: 'premium', price: 3100, tags: ['all', 'spf', 'aging', 'royal'], visible: true },
+  { id: 'prod_cleanser_budget', name: 'Пенка мягкая Flax Start', step: 'cleanser', tier: 'budget', price: 1200, description: 'Мягкое утреннее и вечернее очищение без пересушивания.', photoUrl: '', tags: ['dry', 'sensitive', 'normal'], visible: true },
+  { id: 'prod_cleanser_mid', name: 'Пенка деликатная Flax Cleanser', step: 'cleanser', tier: 'mid', price: 1650, description: 'Деликатная пенка с сохранением липидного барьера.', photoUrl: '', tags: ['dry', 'sensitive', 'normal'], visible: true },
+  { id: 'prod_cleanser_premium', name: 'Энзимный мусс Royal Flax', step: 'cleanser', tier: 'premium', price: 2500, description: 'Премиальный мусс для мягкого обновления и гладкости.', photoUrl: '', tags: ['dry', 'sensitive', 'aging', 'royal'], visible: true },
+  { id: 'prod_cleanser_acne_mid', name: 'Очищающий гель Flax Pure Salicylic', step: 'cleanser', tier: 'mid', price: 1750, description: 'Гель для проблемной и комбинированной кожи.', photoUrl: '', tags: ['oily', 'acne', 'combination'], visible: true },
+  { id: 'prod_tonic_budget', name: 'Тоник освежающий Flax Base', step: 'tonic', tier: 'budget', price: 1050, description: 'Восстанавливает pH после умывания.', photoUrl: '', tags: ['dry', 'sensitive', 'normal', 'combination'], visible: true },
+  { id: 'prod_tonic_mid', name: 'Гидролат-тоник Новогоднее увлажнение', step: 'tonic', tier: 'mid', price: 1450, description: 'Увлажняющий тоник для зимнего комфорта.', photoUrl: '', tags: ['dry', 'sensitive', 'normal', 'combination'], visible: true },
+  { id: 'prod_tonic_premium', name: 'Эссенция-мист Gold Dew', step: 'tonic', tier: 'premium', price: 2300, description: 'Эссенция-мист с эффектом сияния.', photoUrl: '', tags: ['aging', 'royal', 'dull'], visible: true },
+  { id: 'prod_serum_budget', name: 'Гель-сыворотка Aqua Lite', step: 'serum', tier: 'budget', price: 1850, description: 'Лёгкое увлажнение без утяжеления.', photoUrl: '', tags: ['oily', 'combination', 'normal'], visible: true },
+  { id: 'prod_serum_mid', name: 'Сыворотка Зимнее Сияние с Витамином С', step: 'serum', tier: 'mid', price: 2900, description: 'Выравнивает тон и добавляет здоровое сияние.', photoUrl: '', tags: ['pigment', 'aging', 'normal', 'dull'], visible: true },
+  { id: 'prod_serum_premium', name: 'Золотая лифтинг-маска Royal Gold 2027', step: 'serum', tier: 'premium', price: 4200, description: 'Интенсивный уход для тонуса и упругости.', photoUrl: '', tags: ['aging', 'dry', 'royal'], visible: true },
+  { id: 'prod_cream_budget', name: 'Крем базовый Зимний комфорт', step: 'cream', tier: 'budget', price: 1700, description: 'Базовый защитный крем на каждый день.', photoUrl: '', tags: ['dry', 'sensitive', 'winter'], visible: true },
+  { id: 'prod_cream_mid', name: 'Питательный барьерный крем Зимняя Хвоя', step: 'cream', tier: 'mid', price: 2600, description: 'Питает и защищает от холодного ветра.', photoUrl: '', tags: ['dry', 'sensitive', 'winter', 'oily', 'combination'], visible: true },
+  { id: 'prod_cream_premium', name: 'Регенерирующий крем Royal Barrier', step: 'cream', tier: 'premium', price: 3900, description: 'Глубокое восстановление барьера кожи.', photoUrl: '', tags: ['aging', 'dry', 'royal', 'winter'], visible: true },
+  { id: 'prod_spf_budget', name: 'Флюид SPF 50 Daily', step: 'spf', tier: 'budget', price: 1500, description: 'Ежедневная защита от UV-излучения.', photoUrl: '', tags: ['all', 'spf'], visible: true },
+  { id: 'prod_spf_mid', name: 'Защитный крем Flax Velvet SPF 50+', step: 'spf', tier: 'mid', price: 2200, description: 'Бархатный финиш и надёжный SPF.', photoUrl: '', tags: ['all', 'spf', 'pigment', 'winter'], visible: true },
+  { id: 'prod_spf_premium', name: 'Антивозрастной экран Gold SPF 50+', step: 'spf', tier: 'premium', price: 3100, description: 'Защита от фотостарения с уходовым комплексом.', photoUrl: '', tags: ['all', 'spf', 'aging', 'royal'], visible: true },
 ];
 
 const INITIAL_STOCKS = {
@@ -291,6 +299,8 @@ function getRoleByEmail(email) {
   return 'client';
 }
 
+const CART_STORAGE_KEY = 'flax_winter_cart_2027';
+
 /* --- ОСНОВНОЙ КОМПОНЕНТ APP --- */
 function FlaxAppContent() {
   const [user, setUser] = useState(null);
@@ -301,7 +311,19 @@ function FlaxAppContent() {
   const [quizAnswers, setQuizAnswers] = useState({});
   const [selectedTier, setSelectedTier] = useState('mid');
   const [isDeliveryOpen, setIsDeliveryOpen] = useState(false);
+  const [checkoutPayload, setCheckoutPayload] = useState(null);
   const [chatOrderId, setChatOrderId] = useState(null);
+
+  const [cart, setCart] = useState(() => {
+    try {
+      const raw = localStorage.getItem(CART_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [isCartOpen, setIsCartOpen] = useState(false);
 
   const [catalog, setCatalog] = useState(INITIAL_CATALOG);
   const [stocksMap, setStocksMap] = useState({});
@@ -320,6 +342,81 @@ function FlaxAppContent() {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3800);
   };
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch {}
+  }, [cart]);
+
+  const addToCart = (product) => {
+    if (!product) return;
+    setCart((prev) => {
+      const existing = prev.find((i) => i.id === product.id);
+      if (existing) {
+        return prev.map((i) => (i.id === product.id ? { ...i, qty: i.qty + 1 } : i));
+      }
+      return [
+        ...prev,
+        {
+          id: product.id,
+          name: product.name,
+          price: Number(product.price) || 0,
+          step: product.step || 'cream',
+          tier: product.tier || 'mid',
+          photoUrl: product.photoUrl || '',
+          qty: 1,
+        },
+      ];
+    });
+    notify(`Добавлено в корзину: ${product.name}`);
+  };
+
+  const addProtocolToCart = (products) => {
+    if (!Array.isArray(products) || products.length === 0) return;
+    setCart((prev) => {
+      const next = [...prev];
+      products.forEach((p) => {
+        const idx = next.findIndex((i) => i.id === p.id);
+        if (idx >= 0) {
+          next[idx] = { ...next[idx], qty: next[idx].qty + 1 };
+        } else {
+          next.push({
+            id: p.id,
+            name: p.name,
+            price: Number(p.price) || 0,
+            step: p.step || 'cream',
+            tier: p.tier || 'mid',
+            photoUrl: p.photoUrl || '',
+            qty: 1,
+          });
+        }
+      });
+      return next;
+    });
+    notify('Весь набор добавлен в корзину');
+    setIsCartOpen(true);
+  };
+
+  const updateCartQty = (id, delta) => {
+    setCart((prev) =>
+      prev
+        .map((i) => (i.id === id ? { ...i, qty: i.qty + delta } : i))
+        .filter((i) => i.qty > 0)
+    );
+  };
+
+  const removeFromCart = (id) => {
+    setCart((prev) => prev.filter((i) => i.id !== id));
+  };
+
+  const clearCart = () => setCart([]);
+
+  const cartCount = useMemo(() => cart.reduce((s, i) => s + (Number(i.qty) || 0), 0), [cart]);
+  const cartTotal = useMemo(
+    () => cart.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0),
+    [cart]
+  );
 
   // Публичный каталог препаратов (виден всем)
   useEffect(() => {
@@ -477,6 +574,49 @@ function FlaxAppContent() {
     [catalog, quizAnswers, selectedTier]
   );
 
+  const openProtocolDelivery = () => {
+    setCheckoutPayload({
+      source: 'protocol',
+      tier: analysis.tier,
+      tierLabel: analysis.tierLabel,
+      recommendedSet: analysis.recommendedSet,
+      skinType: analysis.skinType,
+      preferredCity: analysis.preferredCity,
+      totalSum: analysis.totalSum,
+      products: analysis.products,
+    });
+    setIsDeliveryOpen(true);
+  };
+
+  const openCartDelivery = () => {
+    if (cart.length === 0) return;
+    const expandedItems = [];
+    cart.forEach((item) => {
+      const qty = Math.max(1, Number(item.qty) || 1);
+      for (let i = 0; i < qty; i += 1) {
+        expandedItems.push({
+          id: item.id,
+          name: item.name,
+          price: Number(item.price) || 0,
+          step: item.step || 'catalog',
+          tier: item.tier || 'mid',
+        });
+      }
+    });
+    setIsCartOpen(false);
+    setCheckoutPayload({
+      source: 'cart',
+      tier: 'mixed',
+      tierLabel: 'Корзина',
+      recommendedSet: `Заказ из каталога (${cartCount} шт.)`,
+      skinType: 'По выбору клиента',
+      preferredCity: userProfile?.city || 'sukhum',
+      totalSum: cartTotal,
+      products: expandedItems,
+    });
+    setIsDeliveryOpen(true);
+  };
+
   const handleAnswerSelect = (val) => {
     const curQ = QUIZ_QUESTIONS[quizStep];
     const nextAnswers = { ...quizAnswers, [curQ.id]: val };
@@ -499,14 +639,37 @@ function FlaxAppContent() {
         С Новым 2027 годом! Доставка по Абхазии каждую пятницу: Гагра • Гудаута • Сухум
       </div>
 
-      <header className="relative z-20 mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
+      <header className="relative z-20 mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4">
         <div
           onClick={() => setView('home')}
           className="cursor-pointer text-xl font-bold tracking-widest text-[#e8cb7a] transition-opacity hover:opacity-90 sm:text-2xl"
         >
           FLAX ABKHAZ <span className="text-xs font-normal text-[#d4af37]/70">2027</span>
         </div>
-        <div className="flex items-center space-x-2 text-xs sm:text-sm">
+
+        <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+          <button
+            onClick={() => setView('catalog')}
+            className={`glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20 ${
+              view === 'catalog' ? 'border-[#d4af37] bg-[#d4af37]/25 text-[#fff8e1]' : ''
+            }`}
+          >
+            Каталог
+          </button>
+
+          <button
+            onClick={() => setIsCartOpen(true)}
+            className="glass-pill relative flex items-center space-x-1 rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20"
+          >
+            <ShoppingBag className="h-3.5 w-3.5 text-[#e8cb7a]" />
+            <span>Корзина</span>
+            {cartCount > 0 && (
+              <span className="ml-0.5 rounded-full bg-[#d4af37] px-1.5 py-0.5 text-[10px] font-bold text-[#06150f]">
+                {cartCount}
+              </span>
+            )}
+          </button>
+
           {user ? (
             <>
               {isClient && (
@@ -566,7 +729,12 @@ function FlaxAppContent() {
               setQuizAnswers({});
               setView('quiz');
             }}
+            onOpenCatalog={() => setView('catalog')}
           />
+        )}
+
+        {view === 'catalog' && (
+          <CatalogView catalog={catalog} onAddToCart={addToCart} />
         )}
 
         {view === 'quiz' && (
@@ -585,7 +753,8 @@ function FlaxAppContent() {
             analysis={analysis}
             selectedTier={selectedTier}
             onSelectTier={setSelectedTier}
-            onOpenDelivery={() => setIsDeliveryOpen(true)}
+            onOpenDelivery={openProtocolDelivery}
+            onAddSetToCart={() => addProtocolToCart(analysis.products)}
             onRetake={() => {
               setQuizStep(0);
               setQuizAnswers({});
@@ -613,7 +782,16 @@ function FlaxAppContent() {
             orders={orders}
             onOpenChat={(orderId) => setChatOrderId(orderId)}
             onReorder={(order) => {
-              setSelectedTier(order.priceTier || 'mid');
+              setCheckoutPayload({
+                source: 'reorder',
+                tier: order.priceTier || 'mid',
+                tierLabel: PRICE_TIERS.find((t) => t.id === order.priceTier)?.label || 'Средний',
+                recommendedSet: order.set || 'Повторный заказ',
+                skinType: order.skinType || 'Не указан',
+                preferredCity: order.city || 'sukhum',
+                totalSum: Number(order.totalSum) || 0,
+                products: Array.isArray(order.items) ? order.items : [],
+              });
               setIsDeliveryOpen(true);
               notify(`Оформление повторного заказа «${order.set}»`);
             }}
@@ -648,16 +826,39 @@ function FlaxAppContent() {
         )}
       </main>
 
+      {isCartOpen && (
+        <CartModal
+          cart={cart}
+          total={cartTotal}
+          onUpdateQty={updateCartQty}
+          onRemove={removeFromCart}
+          onClear={clearCart}
+          onClose={() => setIsCartOpen(false)}
+          onCheckout={openCartDelivery}
+        />
+      )}
+
       {isDeliveryOpen && (
         <DeliveryModal
-          analysis={analysis}
+          payload={checkoutPayload || {
+            source: 'protocol',
+            tier: analysis.tier,
+            tierLabel: analysis.tierLabel,
+            recommendedSet: analysis.recommendedSet,
+            skinType: analysis.skinType,
+            preferredCity: analysis.preferredCity,
+            totalSum: analysis.totalSum,
+            products: analysis.products,
+          }}
           user={user}
           userProfile={userProfile}
           onProfileSaved={(updated) => setUserProfile((prev) => ({ ...(prev || {}), ...updated }))}
           onClose={() => setIsDeliveryOpen(false)}
           onError={(msg) => notify(msg)}
-          onSuccess={(orderId) => {
+          onSuccess={(orderId, source) => {
+            if (source === 'cart') clearCart();
             setIsDeliveryOpen(false);
+            setCheckoutPayload(null);
             notify(`Заказ #${orderId.slice(-4)} успешно зарегистрирован на пятницу!`);
             if (isClient) setView('client');
           }}
@@ -685,7 +886,7 @@ export default function App() {
 }
 
 /* --- 1. ГЛАВНЫЙ ЭКРАН --- */
-function HomeView({ onStartQuiz }) {
+function HomeView({ onStartQuiz, onOpenCatalog }) {
   return (
     <div className="space-y-12 text-center">
       <div className="mx-auto max-w-3xl space-y-4 pt-6">
@@ -700,11 +901,14 @@ function HomeView({ onStartQuiz }) {
           </span>
         </h1>
         <p className="text-sm leading-relaxed text-[#d4af37]/80 sm:text-base">
-          Пройдите тест из 20 вопросов: мы подберём протокол ухода, а вы выберете бюджетный, средний или дорогой сегмент с доставкой в Гагру, Гудауту или Сухум.
+          Пройдите тест из 20 вопросов или выберите средства в каталоге с доставкой в Гагру, Гудауту или Сухум.
         </p>
-        <div className="pt-4">
+        <div className="flex flex-wrap justify-center gap-3 pt-4">
           <button onClick={onStartQuiz} className="btn-gold rounded-full px-8 py-3.5 text-base sm:text-lg">
             Подобрать уход прямо сейчас
+          </button>
+          <button onClick={onOpenCatalog} className="glass-pill rounded-full px-6 py-3.5 text-sm text-[#e8cb7a] hover:bg-[#d4af37]/20">
+            Открыть каталог
           </button>
         </div>
       </div>
@@ -736,6 +940,178 @@ function HomeView({ onStartQuiz }) {
             Премиальные формулы и интенсивный лифтинг с актуальным расчётом стоимости.
           </p>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/* --- КАТАЛОГ ТОВАРОВ --- */
+function CatalogView({ catalog, onAddToCart }) {
+  const [stepFilter, setStepFilter] = useState('all');
+  const [tierFilter, setTierFilter] = useState('all');
+
+  const items = useMemo(() => {
+    return catalog.filter((p) => {
+      if (p.visible === false) return false;
+      if (stepFilter !== 'all' && p.step !== stepFilter) return false;
+      if (tierFilter !== 'all' && p.tier !== tierFilter) return false;
+      return true;
+    });
+  }, [catalog, stepFilter, tierFilter]);
+
+  return (
+    <div className="space-y-6">
+      <div className="glass-card space-y-4 rounded-3xl p-6">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-2xl font-bold text-[#e8cb7a]">Каталог косметики Flax 2027</h2>
+            <p className="text-xs text-gray-300">Отдельные средства и уходовые позиции с доставкой по пятницам</p>
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <button onClick={() => setTierFilter('all')} className={`rounded-xl px-3 py-1.5 ${tierFilter === 'all' ? 'bg-[#d4af37] font-semibold text-[#06150f]' : 'glass-pill text-gray-200'}`}>Все</button>
+            {PRICE_TIERS.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setTierFilter(t.id)}
+                className={`rounded-xl px-3 py-1.5 ${tierFilter === t.id ? 'bg-[#d4af37] font-semibold text-[#06150f]' : 'glass-pill text-gray-200'}`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2 text-xs">
+          <button onClick={() => setStepFilter('all')} className={`rounded-full border px-3 py-1 ${stepFilter === 'all' ? 'border-[#d4af37] bg-[#d4af37]/20 text-[#fff8e1]' : 'border-[#d4af37]/20 text-gray-400'}`}>Все этапы</button>
+          {STEPS_ORDER.map((s) => (
+            <button
+              key={s}
+              onClick={() => setStepFilter(s)}
+              className={`rounded-full border px-3 py-1 ${stepFilter === s ? 'border-[#d4af37] bg-[#d4af37]/20 text-[#fff8e1]' : 'border-[#d4af37]/20 text-gray-400'}`}
+            >
+              {STEP_LABELS[s] || s}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {items.length === 0 ? (
+        <div className="glass-card rounded-3xl p-10 text-center text-sm text-gray-400">
+          По выбранным фильтрам товаров пока нет.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((p) => (
+            <div key={p.id} className="glass-card flex flex-col justify-between rounded-3xl p-4">
+              <div>
+                <div className="relative mb-4 flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-[#d4af37]/20 bg-[#04100b]">
+                  {p.photoUrl ? (
+                    <img src={p.photoUrl} alt={p.name} className="h-full w-full object-cover" />
+                  ) : (
+                    <div className="flex flex-col items-center text-[#d4af37]/40">
+                      <ImageIcon className="mb-1 h-8 w-8" />
+                      <span className="text-[10px]">Фото скоро появится</span>
+                    </div>
+                  )}
+                  <span className="absolute left-2.5 top-2.5 rounded-full border border-[#d4af37]/40 bg-[#06150f]/80 px-2.5 py-0.5 text-[10px] uppercase tracking-wider text-[#e8cb7a]">
+                    {PRICE_TIERS.find((t) => t.id === p.tier)?.label || p.tier}
+                  </span>
+                </div>
+                <div className="text-[10px] uppercase tracking-wider text-[#d4af37]/80">
+                  {STEP_LABELS[p.step] || p.step}
+                </div>
+                <h3 className="mt-1 text-sm font-bold text-[#f5efe0]">{p.name}</h3>
+                {p.description && (
+                  <p className="mt-1.5 text-xs leading-relaxed text-gray-300">{p.description}</p>
+                )}
+              </div>
+
+              <div className="mt-4 flex items-center justify-between border-t border-[#d4af37]/15 pt-3">
+                <span className="text-lg font-bold text-[#e8cb7a]">{Number(p.price || 0).toLocaleString()} ₽</span>
+                <button
+                  onClick={() => onAddToCart(p)}
+                  className="btn-gold flex items-center space-x-1 rounded-full px-4 py-2 text-xs"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>В корзину</span>
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* --- КОРЗИНА КЛИЕНТА --- */
+function CartModal({ cart, total, onUpdateQty, onRemove, onClear, onClose, onCheckout }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md">
+      <div className="glass-card relative flex max-h-[85vh] w-full max-w-lg flex-col rounded-3xl p-6">
+        <button onClick={onClose} className="absolute right-4 top-4 text-gray-400 hover:text-white">
+          <X className="h-5 w-5" />
+        </button>
+
+        <div className="flex items-center justify-between border-b border-[#d4af37]/20 pb-3 pr-8">
+          <h3 className="text-xl font-bold text-[#e8cb7a]">Корзина</h3>
+          {cart.length > 0 && (
+            <button onClick={onClear} className="text-xs text-red-300 underline hover:text-red-200">
+              Очистить всё
+            </button>
+          )}
+        </div>
+
+        <div className="my-4 flex-1 space-y-3 overflow-y-auto">
+          {cart.length === 0 ? (
+            <p className="py-10 text-center text-sm text-gray-400">Корзина пока пуста.</p>
+          ) : (
+            cart.map((item) => (
+              <div key={item.id} className="flex items-center justify-between gap-3 rounded-2xl border border-[#d4af37]/20 bg-[#06150f]/60 p-3">
+                <div className="flex items-center gap-3">
+                  <div className="h-12 w-12 flex-shrink-0 overflow-hidden rounded-xl border border-[#d4af37]/20 bg-[#04100b]">
+                    {item.photoUrl ? (
+                      <img src={item.photoUrl} alt={item.name} className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-[#d4af37]/40">
+                        <ImageIcon className="h-4 w-4" />
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-[#f5efe0]">{item.name}</div>
+                    <div className="text-xs text-[#d4af37]">{Number(item.price || 0).toLocaleString()} ₽ × {item.qty}</div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button onClick={() => onUpdateQty(item.id, -1)} className="glass-pill rounded-lg p-1 text-[#e8cb7a]">
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="w-5 text-center text-xs font-bold">{item.qty}</span>
+                  <button onClick={() => onUpdateQty(item.id, 1)} className="glass-pill rounded-lg p-1 text-[#e8cb7a]">
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                  <button onClick={() => onRemove(item.id)} className="ml-1 rounded-lg p-1 text-red-400 hover:bg-red-950/50" title="Удалить">
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {cart.length > 0 && (
+          <div className="space-y-3 border-t border-[#d4af37]/20 pt-4">
+            <div className="flex items-center justify-between text-base font-bold text-[#e8cb7a]">
+              <span>Итого:</span>
+              <span className="text-xl">{Number(total || 0).toLocaleString()} ₽</span>
+            </div>
+            <button onClick={onCheckout} className="btn-gold w-full rounded-full py-3 text-sm">
+              Купить / Оформить доставку
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -785,7 +1161,7 @@ function QuizView({ step, total, question, selectedVal, onSelect, onPrev }) {
 }
 
 /* --- 3. РЕЗУЛЬТАТЫ + ВЫБОР ЦЕНОВОГО СЕГМЕНТА --- */
-function ResultsView({ analysis, selectedTier, onSelectTier, onOpenDelivery, onRetake }) {
+function ResultsView({ analysis, selectedTier, onSelectTier, onOpenDelivery, onAddSetToCart, onRetake }) {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <div className="glass-card space-y-4 rounded-3xl p-6 text-center sm:p-8">
@@ -841,7 +1217,7 @@ function ResultsView({ analysis, selectedTier, onSelectTier, onOpenDelivery, onR
             <div key={p.id} className="flex items-center justify-between py-3 text-sm">
               <div>
                 <div className="text-gray-100">{p.name}</div>
-                <div className="text-[11px] uppercase tracking-wider text-[#d4af37]/80">{p.step}</div>
+                <div className="text-[11px] uppercase tracking-wider text-[#d4af37]/80">{STEP_LABELS[p.step] || p.step}</div>
               </div>
               <span className="font-semibold text-[#f5efe0]">{Number(p.price).toLocaleString()} ₽</span>
             </div>
@@ -856,6 +1232,9 @@ function ResultsView({ analysis, selectedTier, onSelectTier, onOpenDelivery, onR
       <div className="flex flex-col gap-3 sm:flex-row">
         <button onClick={onOpenDelivery} className="btn-gold flex-1 rounded-full py-3.5 text-center text-sm font-semibold sm:text-base">
           Оформить заказ • {analysis.totalSum.toLocaleString()} ₽
+        </button>
+        <button onClick={onAddSetToCart} className="glass-pill rounded-full px-6 py-3.5 text-sm text-[#e8cb7a] hover:bg-[#d4af37]/20">
+          Набор в корзину
         </button>
         <button onClick={onRetake} className="glass-pill rounded-full px-6 py-3.5 text-sm text-[#e8cb7a] hover:bg-[#d4af37]/20">
           Пройти тест заново
@@ -943,11 +1322,11 @@ function AuthView({ onSuccess }) {
 }
 
 /* --- 5. МОДАЛКА ДОСТАВКИ --- */
-function DeliveryModal({ analysis, user, userProfile, onProfileSaved, onClose, onSuccess, onError }) {
+function DeliveryModal({ payload, user, userProfile, onProfileSaved, onClose, onSuccess, onError }) {
   const [name, setName] = useState(userProfile?.name || user?.displayName || '');
   const [phone, setPhone] = useState(userProfile?.phone || '+7 ');
   const [isWhatsAppSame, setIsWhatsAppSame] = useState(userProfile?.isWhatsAppSame ?? true);
-  const [city, setCity] = useState(analysis?.preferredCity || userProfile?.city || 'sukhum');
+  const [city, setCity] = useState(payload?.preferredCity || userProfile?.city || 'sukhum');
   const [address, setAddress] = useState(userProfile?.address || '');
   const [slot, setSlot] = useState(userProfile?.fridaySlot || '14:00 - 18:00');
   const [paymentMethod, setPaymentMethod] = useState(userProfile?.paymentMethod || 'cash');
@@ -959,9 +1338,9 @@ function DeliveryModal({ analysis, user, userProfile, onProfileSaved, onClose, o
       setPhone((prev) => (prev && prev !== '+7 ' ? prev : userProfile.phone || '+7 '));
       setIsWhatsAppSame(userProfile.isWhatsAppSame ?? true);
       setAddress((prev) => prev || userProfile.address || '');
-      if (userProfile.city && !analysis?.preferredCity) setCity(userProfile.city);
+      if (userProfile.city && !payload?.preferredCity) setCity(userProfile.city);
     }
-  }, [userProfile, analysis?.preferredCity]);
+  }, [userProfile, payload?.preferredCity]);
 
   const handleOrder = async (e) => {
     e.preventDefault();
@@ -978,17 +1357,17 @@ function DeliveryModal({ analysis, user, userProfile, onProfileSaved, onClose, o
       address,
       fridaySlot: slot,
       paymentMethod,
-      priceTier: analysis?.tier || 'mid',
-      set: analysis?.recommendedSet || 'Средний уход',
-      skinType: analysis?.skinType || 'Не указан',
-      items: (analysis?.products || []).map((p) => ({
+      priceTier: payload?.tier || 'mid',
+      set: payload?.recommendedSet || 'Средний уход',
+      skinType: payload?.skinType || 'Не указан',
+      items: (payload?.products || []).map((p) => ({
         id: p.id,
         name: p.name,
         price: Number(p.price) || 0,
         step: p.step || '',
         tier: p.tier || 'mid',
       })),
-      totalSum: Number(analysis?.totalSum) || 0,
+      totalSum: Number(payload?.totalSum) || 0,
       status: 'pending',
       rejectReason: '',
       cosmetologistComment: '',
@@ -1004,7 +1383,7 @@ function DeliveryModal({ analysis, user, userProfile, onProfileSaved, onClose, o
         onProfileSaved?.(savedProfile);
       }
       setLoading(false);
-      onSuccess(orderId);
+      onSuccess(orderId, payload?.source);
     } catch (err) {
       console.error('Order save error:', err);
       setLoading(false);
@@ -1018,7 +1397,7 @@ function DeliveryModal({ analysis, user, userProfile, onProfileSaved, onClose, o
         <button onClick={onClose} className="absolute right-4 top-4 text-gray-400 hover:text-white">✕</button>
         <h3 className="text-xl font-bold text-[#e8cb7a]">Пятничная доставка по Абхазии</h3>
         <p className="mt-1 text-xs text-gray-300">
-          Сегмент: <strong className="text-[#e8cb7a]">{analysis?.tierLabel}</strong> • Итого: <strong className="text-[#f5efe0]">{(analysis?.totalSum || 0).toLocaleString()} ₽</strong>
+          {payload?.recommendedSet} • Итого: <strong className="text-[#f5efe0]">{Number(payload?.totalSum || 0).toLocaleString()} ₽</strong>
         </p>
 
         <form onSubmit={handleOrder} className="mt-6 space-y-4">
@@ -1069,7 +1448,7 @@ function DeliveryModal({ analysis, user, userProfile, onProfileSaved, onClose, o
           </div>
           <div className="border-t border-[#d4af37]/20 pt-4">
             <button type="submit" disabled={loading} className="btn-gold w-full rounded-xl py-3 text-sm font-semibold">
-              {loading ? 'Регистрация...' : `Подтвердить заказ • ${(analysis?.totalSum || 0).toLocaleString()} ₽`}
+              {loading ? 'Регистрация...' : `Подтвердить заказ • ${Number(payload?.totalSum || 0).toLocaleString()} ₽`}
             </button>
           </div>
         </form>
@@ -1199,7 +1578,7 @@ function OrderChatModal({ order, senderRole, onClose, notify }) {
   );
 }
 
-/* --- 6. КАБИНЕТ КЛИЕНТА (БЕЗ ОСТАТКОВ И СКЛАДОВ) --- */
+/* --- 6. КАБИНЕТ КЛИЕНТА --- */
 function ClientCabinetView({ user, orders, onReorder, onOpenChat }) {
   return (
     <div className="space-y-6">
@@ -1259,12 +1638,26 @@ function ClientCabinetView({ user, orders, onReorder, onOpenChat }) {
   );
 }
 
-/* --- 7. ПАНЕЛЬ КОСМЕТОЛОГА (РЕДАКТОР ПРЕПАРАТОВ, ЦЕН И СКЛАДОВ) --- */
+/* --- 7. ПАНЕЛЬ КОСМЕТОЛОГА (CRUD КАТАЛОГА, ФОТО, ОПИСАНИЕ, ЦЕНЫ И СКЛАДЫ) --- */
+const EMPTY_PRODUCT_FORM = {
+  id: '',
+  name: '',
+  price: '',
+  step: 'cream',
+  tier: 'mid',
+  description: '',
+  photoUrl: '',
+  visible: true,
+};
+
 function CosmetologistView({ orders, catalog, stocksMap, onOpenChat, notify }) {
   const [filter, setFilter] = useState('all');
   const [drafts, setDrafts] = useState({});
   const [savingId, setSavingId] = useState('');
   const [seeding, setSeeding] = useState(false);
+
+  const [formProd, setFormProd] = useState(null);
+  const [formSaving, setFormSaving] = useState(false);
 
   const filteredOrders = useMemo(() => {
     let list = [...orders];
@@ -1308,6 +1701,68 @@ function CosmetologistView({ orders, catalog, stocksMap, onOpenChat, notify }) {
       notify(`Ошибка инициализации: ${e.code || e.message}`);
     } finally {
       setSeeding(false);
+    }
+  };
+
+  const openEditModal = (p) => {
+    setFormProd({
+      id: p.id,
+      name: p.name || '',
+      price: p.price ?? '',
+      step: p.step || 'cream',
+      tier: p.tier || 'mid',
+      description: p.description || '',
+      photoUrl: p.photoUrl || '',
+      visible: p.visible !== false,
+    });
+  };
+
+  const handleCreateOrUpdateProduct = async (e) => {
+    e.preventDefault();
+    if (!formProd?.name.trim()) return;
+    setFormSaving(true);
+    const isNew = !formProd.id;
+    const prodId = formProd.id || `prod_custom_${Date.now()}`;
+
+    const data = {
+      id: prodId,
+      name: formProd.name.trim(),
+      price: Math.max(0, Number(formProd.price) || 0),
+      step: formProd.step || 'cream',
+      tier: formProd.tier || 'mid',
+      description: (formProd.description || '').trim(),
+      photoUrl: (formProd.photoUrl || '').trim(),
+      visible: formProd.visible !== false,
+    };
+
+    try {
+      await setDoc(doc(db, 'products', prodId), data, { merge: true });
+      if (isNew) {
+        await setDoc(
+          doc(db, 'product_stocks', prodId),
+          { stocks: { gagra: 0, gudauta: 0, sukhum: 0 }, updatedAt: new Date().toISOString() },
+          { merge: true }
+        );
+      }
+      setFormProd(null);
+      notify(isNew ? 'Товар добавлен в каталог' : 'Товар обновлён');
+    } catch (err) {
+      notify(`Ошибка сохранения товара: ${err.code || err.message}`);
+    } finally {
+      setFormSaving(false);
+    }
+  };
+
+  const handleDeleteProduct = async (p) => {
+    if (!window.confirm(`Удалить «${p.name}» из каталога?`)) return;
+    try {
+      await deleteDoc(doc(db, 'products', p.id));
+      try {
+        await deleteDoc(doc(db, 'product_stocks', p.id));
+      } catch {}
+      notify(`Удалено: ${p.name}`);
+    } catch (err) {
+      notify(`Ошибка удаления: ${err.code || err.message}`);
     }
   };
 
@@ -1361,9 +1816,16 @@ function CosmetologistView({ orders, catalog, stocksMap, onOpenChat, notify }) {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h2 className="text-xl font-bold text-[#e8cb7a]">Экспертная панель косметолога</h2>
-          <p className="text-xs text-gray-300">Диалоги, цены и сегменты (видны всем) • Склады и остатки (только косметолог и курьер)</p>
+          <p className="text-xs text-gray-300">Каталог, фото, описания и цены • Закрытые склады (только косметолог и курьер)</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setFormProd({ ...EMPTY_PRODUCT_FORM })}
+            className="btn-gold flex items-center space-x-1 rounded-xl px-3.5 py-1.5 text-xs"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Добавить товар</span>
+          </button>
           <button onClick={handleSeedCatalog} disabled={seeding} className="glass-pill flex items-center space-x-1 rounded-xl px-3 py-1.5 text-xs text-[#e8cb7a]">
             <Package className="h-3.5 w-3.5" />
             <span>{seeding ? 'Загрузка...' : 'Синхронизировать базу'}</span>
@@ -1376,6 +1838,89 @@ function CosmetologistView({ orders, catalog, stocksMap, onOpenChat, notify }) {
           </button>
         </div>
       </div>
+
+      {formProd && (
+        <form onSubmit={handleCreateOrUpdateProduct} className="glass-card space-y-3 rounded-3xl border-[#d4af37]/60 p-6 text-xs">
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-bold text-[#e8cb7a]">
+              {formProd.id ? 'Редактирование товара' : 'Новый товар в каталоге'}
+            </h3>
+            <button type="button" onClick={() => setFormProd(null)} className="text-gray-400 hover:text-white">
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <input
+              type="text"
+              required
+              value={formProd.name}
+              onChange={(e) => setFormProd({ ...formProd, name: e.target.value })}
+              placeholder="Название товара"
+              className="glass-input rounded-xl px-3.5 py-2.5"
+            />
+            <input
+              type="number"
+              required
+              min={0}
+              value={formProd.price}
+              onChange={(e) => setFormProd({ ...formProd, price: e.target.value })}
+              placeholder="Цена (₽)"
+              className="glass-input rounded-xl px-3.5 py-2.5"
+            />
+            <select
+              value={formProd.step}
+              onChange={(e) => setFormProd({ ...formProd, step: e.target.value })}
+              className="glass-input rounded-xl bg-[#06150f] px-3.5 py-2.5"
+            >
+              {STEPS_ORDER.map((s) => (
+                <option key={s} value={s}>{STEP_LABELS[s]}</option>
+              ))}
+            </select>
+            <select
+              value={formProd.tier}
+              onChange={(e) => setFormProd({ ...formProd, tier: e.target.value })}
+              className="glass-input rounded-xl bg-[#06150f] px-3.5 py-2.5"
+            >
+              <option value="budget">Бюджетный</option>
+              <option value="mid">Средний</option>
+              <option value="premium">Дорогой (Royal)</option>
+            </select>
+          </div>
+          <input
+            type="url"
+            value={formProd.photoUrl}
+            onChange={(e) => setFormProd({ ...formProd, photoUrl: e.target.value })}
+            placeholder="Ссылка на фото (https://...)"
+            className="glass-input w-full rounded-xl px-3.5 py-2.5"
+          />
+          <textarea
+            rows={3}
+            value={formProd.description}
+            onChange={(e) => setFormProd({ ...formProd, description: e.target.value })}
+            placeholder="Описание товара, текстура, показания..."
+            className="glass-input w-full rounded-xl px-3.5 py-2.5"
+          />
+          <div className="flex items-center justify-between pt-1">
+            <label className="flex cursor-pointer items-center space-x-2 text-gray-300">
+              <input
+                type="checkbox"
+                checked={formProd.visible !== false}
+                onChange={(e) => setFormProd({ ...formProd, visible: e.target.checked })}
+                className="rounded border-[#d4af37] text-[#d4af37]"
+              />
+              <span>Показывать в каталоге клиентам</span>
+            </label>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setFormProd(null)} className="glass-pill rounded-xl px-4 py-2 text-gray-300">
+                Отмена
+              </button>
+              <button type="submit" disabled={formSaving} className="btn-gold rounded-xl px-5 py-2">
+                {formSaving ? 'Сохранение...' : 'Сохранить товар'}
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
 
       <div className="glass-card divide-y divide-[#d4af37]/20 rounded-3xl p-6">
         {filteredOrders.length === 0 ? (
@@ -1435,13 +1980,21 @@ function CosmetologistView({ orders, catalog, stocksMap, onOpenChat, notify }) {
                   <select
                     value={d.tier}
                     onChange={(e) => patchDraft(p.id, p, { tier: e.target.value })}
-                    className="glass-input rounded-xl bg-[#06150f] px-2.5 py-2 sm:col-span-3"
+                    className="glass-input rounded-xl bg-[#06150f] px-2.5 py-2 sm:col-span-2"
                   >
                     <option value="budget">Бюджетный</option>
                     <option value="mid">Средний</option>
                     <option value="premium">Дорогой</option>
                   </select>
-                  <div className="flex items-center justify-end gap-2 sm:col-span-2">
+                  <div className="flex items-center justify-end gap-1.5 sm:col-span-3">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(p)}
+                      className="glass-pill rounded-xl p-2 text-[#e8cb7a]"
+                      title="Фото и описание"
+                    >
+                      <Edit3 className="h-4 w-4" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => patchDraft(p.id, p, { visible: !d.visible })}
@@ -1454,10 +2007,18 @@ function CosmetologistView({ orders, catalog, stocksMap, onOpenChat, notify }) {
                       type="button"
                       disabled={savingId === p.id}
                       onClick={() => handleSaveProduct(p)}
-                      className="btn-gold flex items-center space-x-1 rounded-xl px-3 py-2"
+                      className="btn-gold flex items-center space-x-1 rounded-xl px-2.5 py-2"
                     >
                       <Save className="h-3.5 w-3.5" />
-                      <span>{savingId === p.id ? '...' : 'Сохранить'}</span>
+                      <span>{savingId === p.id ? '...' : 'Ок'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteProduct(p)}
+                      className="rounded-xl border border-red-700/40 bg-red-950/40 p-2 text-red-300 hover:bg-red-900/60"
+                      title="Удалить товар"
+                    >
+                      <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
