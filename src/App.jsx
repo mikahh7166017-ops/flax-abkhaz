@@ -13,6 +13,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  writeBatch,
   query,
   where,
   onSnapshot,
@@ -34,6 +35,8 @@ import {
   MessageCircle,
   Send,
   X,
+  Save,
+  Package,
 } from 'lucide-react';
 
 /* --- ПРАЗДНИЧНЫЕ СТИЛИ (ХВОЯ + ЗОЛОТО + СТЕКЛО) --- */
@@ -86,7 +89,6 @@ const APP_STYLES = `
   }
 `;
 
-/* --- КОМПОНЕНТ СНЕГОПАДА --- */
 const SnowLayer = () => {
   const flakes = useMemo(() => {
     return Array.from({ length: 36 }).map((_, i) => ({
@@ -123,73 +125,55 @@ const SnowLayer = () => {
   );
 };
 
-/* --- БАЗОВЫЙ КАТАЛОГ --- */
-const INITIAL_CATALOG = [
-  {
-    id: 'prod_cleanser_gentle',
-    name: 'Пенка деликатная Flax Cleanser',
-    price: 1600,
-    tags: ['dry', 'sensitive', 'normal'],
-    stocks: { gagra: 8, gudauta: 4, sukhum: 14 },
-    visible: true,
-  },
-  {
-    id: 'prod_cleanser_salicylic',
-    name: 'Очищающий гель Flax Pure Salicylic',
-    price: 1750,
-    tags: ['oily', 'acne', 'combination'],
-    stocks: { gagra: 6, gudauta: 3, sukhum: 11 },
-    visible: true,
-  },
-  {
-    id: 'prod_tonic_hydra',
-    name: 'Гидролат-тоник Новогоднее увлажнение',
-    price: 1400,
-    tags: ['dry', 'sensitive', 'normal', 'combination'],
-    stocks: { gagra: 10, gudauta: 7, sukhum: 20 },
-    visible: true,
-  },
-  {
-    id: 'prod_serum_c',
-    name: 'Сыворотка Зимнее Сияние с Витамином С',
-    price: 2900,
-    tags: ['pigment', 'aging', 'normal', 'dull'],
-    stocks: { gagra: 5, gudauta: 2, sukhum: 9 },
-    visible: true,
-  },
-  {
-    id: 'prod_cream_lipid',
-    name: 'Питательный барьерный крем Зимняя Хвоя',
-    price: 2600,
-    tags: ['dry', 'sensitive', 'winter'],
-    stocks: { gagra: 7, gudauta: 5, sukhum: 13 },
-    visible: true,
-  },
-  {
-    id: 'prod_cream_matte',
-    name: 'Лёгкий крем-флюид Матовый баланс',
-    price: 2400,
-    tags: ['oily', 'combination', 'acne'],
-    stocks: { gagra: 4, gudauta: 2, sukhum: 8 },
-    visible: true,
-  },
-  {
-    id: 'prod_spf50_shield',
-    name: 'Защитный крем Flax Velvet SPF 50+',
-    price: 2200,
-    tags: ['all', 'spf', 'pigment', 'winter'],
-    stocks: { gagra: 9, gudauta: 6, sukhum: 15 },
-    visible: true,
-  },
-  {
-    id: 'prod_royal_mask',
-    name: 'Золотая лифтинг-маска Royal Gold 2027',
-    price: 3300,
-    tags: ['aging', 'dry', 'royal'],
-    stocks: { gagra: 3, gudauta: 2, sukhum: 6 },
-    visible: true,
-  },
+/* --- БАЗОВЫЙ КАТАЛОГ (ПУБЛИЧНЫЕ ДАННЫЕ + СЕГМЕНТ И ШАГ УХОДА) --- */
+const PRICE_TIERS = [
+  { id: 'budget', label: 'Бюджетный', short: 'Базовый' },
+  { id: 'mid', label: 'Средний', short: 'Оптимальный' },
+  { id: 'premium', label: 'Дорогой', short: 'Royal' },
 ];
+
+const INITIAL_CATALOG = [
+  // Очищение
+  { id: 'prod_cleanser_budget', name: 'Пенка мягкая Flax Start', step: 'cleanser', tier: 'budget', price: 1200, tags: ['dry', 'sensitive', 'normal'], visible: true },
+  { id: 'prod_cleanser_mid', name: 'Пенка деликатная Flax Cleanser', step: 'cleanser', tier: 'mid', price: 1650, tags: ['dry', 'sensitive', 'normal'], visible: true },
+  { id: 'prod_cleanser_premium', name: 'Энзимный мусс Royal Flax', step: 'cleanser', tier: 'premium', price: 2500, tags: ['dry', 'sensitive', 'aging', 'royal'], visible: true },
+  { id: 'prod_cleanser_acne_mid', name: 'Очищающий гель Flax Pure Salicylic', step: 'cleanser', tier: 'mid', price: 1750, tags: ['oily', 'acne', 'combination'], visible: true },
+  // Тонизация
+  { id: 'prod_tonic_budget', name: 'Тоник освежающий Flax Base', step: 'tonic', tier: 'budget', price: 1050, tags: ['dry', 'sensitive', 'normal', 'combination'], visible: true },
+  { id: 'prod_tonic_mid', name: 'Гидролат-тоник Новогоднее увлажнение', step: 'tonic', tier: 'mid', price: 1450, tags: ['dry', 'sensitive', 'normal', 'combination'], visible: true },
+  { id: 'prod_tonic_premium', name: 'Эссенция-мист Gold Dew', step: 'tonic', tier: 'premium', price: 2300, tags: ['aging', 'royal', 'dull'], visible: true },
+  // Актив / Сыворотка / Маска
+  { id: 'prod_serum_budget', name: 'Гель-сыворотка Aqua Lite', step: 'serum', tier: 'budget', price: 1850, tags: ['oily', 'combination', 'normal'], visible: true },
+  { id: 'prod_serum_mid', name: 'Сыворотка Зимнее Сияние с Витамином С', step: 'serum', tier: 'mid', price: 2900, tags: ['pigment', 'aging', 'normal', 'dull'], visible: true },
+  { id: 'prod_serum_premium', name: 'Золотая лифтинг-маска Royal Gold 2027', step: 'serum', tier: 'premium', price: 4200, tags: ['aging', 'dry', 'royal'], visible: true },
+  // Крем
+  { id: 'prod_cream_budget', name: 'Крем базовый Зимний комфорт', step: 'cream', tier: 'budget', price: 1700, tags: ['dry', 'sensitive', 'winter'], visible: true },
+  { id: 'prod_cream_mid', name: 'Питательный барьерный крем Зимняя Хвоя', step: 'cream', tier: 'mid', price: 2600, tags: ['dry', 'sensitive', 'winter', 'oily', 'combination'], visible: true },
+  { id: 'prod_cream_premium', name: 'Регенерирующий крем Royal Barrier', step: 'cream', tier: 'premium', price: 3900, tags: ['aging', 'dry', 'royal', 'winter'], visible: true },
+  // SPF
+  { id: 'prod_spf_budget', name: 'Флюид SPF 50 Daily', step: 'spf', tier: 'budget', price: 1500, tags: ['all', 'spf'], visible: true },
+  { id: 'prod_spf_mid', name: 'Защитный крем Flax Velvet SPF 50+', step: 'spf', tier: 'mid', price: 2200, tags: ['all', 'spf', 'pigment', 'winter'], visible: true },
+  { id: 'prod_spf_premium', name: 'Антивозрастной экран Gold SPF 50+', step: 'spf', tier: 'premium', price: 3100, tags: ['all', 'spf', 'aging', 'royal'], visible: true },
+];
+
+const INITIAL_STOCKS = {
+  prod_cleanser_budget: { gagra: 10, gudauta: 6, sukhum: 14 },
+  prod_cleanser_mid: { gagra: 8, gudauta: 4, sukhum: 14 },
+  prod_cleanser_premium: { gagra: 4, gudauta: 2, sukhum: 7 },
+  prod_cleanser_acne_mid: { gagra: 6, gudauta: 3, sukhum: 11 },
+  prod_tonic_budget: { gagra: 12, gudauta: 8, sukhum: 16 },
+  prod_tonic_mid: { gagra: 10, gudauta: 7, sukhum: 20 },
+  prod_tonic_premium: { gagra: 5, gudauta: 3, sukhum: 8 },
+  prod_serum_budget: { gagra: 9, gudauta: 5, sukhum: 12 },
+  prod_serum_mid: { gagra: 5, gudauta: 2, sukhum: 9 },
+  prod_serum_premium: { gagra: 3, gudauta: 2, sukhum: 6 },
+  prod_cream_budget: { gagra: 11, gudauta: 6, sukhum: 15 },
+  prod_cream_mid: { gagra: 7, gudauta: 5, sukhum: 13 },
+  prod_cream_premium: { gagra: 4, gudauta: 2, sukhum: 7 },
+  prod_spf_budget: { gagra: 10, gudauta: 7, sukhum: 14 },
+  prod_spf_mid: { gagra: 9, gudauta: 6, sukhum: 15 },
+  prod_spf_premium: { gagra: 5, gudauta: 3, sukhum: 9 },
+};
 
 /* --- 20 ВОПРОСОВ КВИЗА ПО КОЖЕ --- */
 const QUIZ_QUESTIONS = [
@@ -215,39 +199,86 @@ const QUIZ_QUESTIONS = [
   { id: 20, title: 'В каком городе Абхазии вам удобнее всего получить заказ в пятницу?', options: [{ label: 'Гагра (ул. Абаата / ТЦ Континент)', val: 'gagra' }, { label: 'Гудаута (Центральная площадь)', val: 'gudauta' }, { label: 'Сухум (проспект Аиааира / Набережная)', val: 'sukhum' }] },
 ];
 
-function analyzeSkinAnswers(answers) {
-  let skinType = 'Нормальная / Комбинированная';
-  const warnings = [];
-  let recommendedSet = 'Зимний старт & Увлажнение';
-  let products = [INITIAL_CATALOG[0], INITIAL_CATALOG[2], INITIAL_CATALOG[4], INITIAL_CATALOG[6]];
+const STEPS_ORDER = ['cleanser', 'tonic', 'serum', 'cream', 'spf'];
 
+function pickProductForStep(catalog, step, tier, preferredTags) {
+  const visibleInStep = catalog.filter((p) => p.visible !== false && p.step === step);
+  if (visibleInStep.length === 0) return null;
+
+  const score = (p) => {
+    const tagMatches = (p.tags || []).filter((t) => preferredTags.includes(t)).length;
+    const tierBonus = p.tier === tier ? 10 : 0;
+    return tierBonus + tagMatches;
+  };
+
+  const exactTier = visibleInStep.filter((p) => p.tier === tier);
+  const pool = exactTier.length > 0 ? exactTier : visibleInStep;
+  return [...pool].sort((a, b) => score(b) - score(a))[0];
+}
+
+function buildProtocolForTier(catalog, answers, tier) {
   const ans2 = answers[2] || '';
   const ans3 = answers[3] || '';
+  const ans4 = answers[4] || '';
   const ans7 = answers[7] || '';
   const ans12 = answers[12] || '';
   const ans19 = answers[19] || '';
 
-  if (ans2 === 'dry') skinType = 'Сухая, склонная к обезвоживанию';
-  else if (ans2 === 'oily') skinType = 'Жирная, склонная к блеску';
-  else if (ans2 === 'combo') skinType = 'Комбинированная зимняя';
+  let skinType = 'Нормальная / Комбинированная';
+  const warnings = [];
+  const preferredTags = ['all'];
 
-  if (ans7 === 'spf_never' || ans7 === 'spf_rare') {
-    warnings.push('Внимание к SPF: солнце Абхазии активно даже зимой. Обязательно используйте SPF 50+ для защиты от фотостарения.');
+  if (ans2 === 'dry') {
+    skinType = 'Сухая, склонная к обезвоживанию';
+    preferredTags.push('dry', 'winter');
+  } else if (ans2 === 'oily') {
+    skinType = 'Жирная, склонная к блеску';
+    preferredTags.push('oily', 'combination');
+  } else if (ans2 === 'combo') {
+    skinType = 'Комбинированная зимняя';
+    preferredTags.push('combination', 'normal');
+  } else {
+    preferredTags.push('normal');
   }
+
   if (ans3 === 'sensitive' || ans12 === 'react_high') {
+    preferredTags.push('sensitive');
     warnings.push('Высокая чувствительность: вводите новые продукты по очереди с интервалом 3 дня, избегая агрессивных скрабов.');
   }
-
+  if (ans4 === 'acne_high' || ans4 === 'acne_mid') {
+    preferredTags.push('acne');
+  }
+  if (ans7 === 'spf_never' || ans7 === 'spf_rare') {
+    preferredTags.push('spf');
+    warnings.push('Внимание к SPF: солнце Абхазии активно даже зимой. Обязательно используйте SPF 50+ для защиты от фотостарения.');
+  }
   if (ans19 === 'goal_royal') {
-    recommendedSet = 'Роскошное преображение Royal';
-    products = [INITIAL_CATALOG[0], INITIAL_CATALOG[3], INITIAL_CATALOG[4], INITIAL_CATALOG[7]];
-  } else if (ans19 === 'goal_glow' || ans19 === 'goal_clean') {
-    recommendedSet = 'Сияние & Защита';
-    products = [INITIAL_CATALOG[1], INITIAL_CATALOG[2], INITIAL_CATALOG[3], INITIAL_CATALOG[6]];
+    preferredTags.push('royal', 'aging');
+  } else if (ans19 === 'goal_glow') {
+    preferredTags.push('pigment', 'dull');
   }
 
-  const totalSum = products.reduce((acc, p) => acc + p.price, 0);
-  return { skinType, recommendedSet, warnings, products, totalSum, preferredCity: answers[20] || 'sukhum' };
+  const stepsToInclude = ans7 === 'spf_daily' && tier === 'budget'
+    ? STEPS_ORDER.filter((s) => s !== 'spf')
+    : STEPS_ORDER;
+
+  const products = stepsToInclude
+    .map((step) => pickProductForStep(catalog, step, tier, preferredTags))
+    .filter(Boolean);
+
+  const totalSum = products.reduce((sum, p) => sum + (Number(p.price) || 0), 0);
+  const tierInfo = PRICE_TIERS.find((t) => t.id === tier) || PRICE_TIERS[1];
+
+  return {
+    skinType,
+    tier,
+    tierLabel: tierInfo.label,
+    recommendedSet: `${tierInfo.label} уход (${skinType})`,
+    warnings,
+    products,
+    totalSum,
+    preferredCity: answers[20] || 'sukhum',
+  };
 }
 
 const ADMIN_EMAIL = 'mika.hh@mail.ru';
@@ -268,10 +299,12 @@ function FlaxAppContent() {
   const [view, setView] = useState('home');
   const [quizStep, setQuizStep] = useState(0);
   const [quizAnswers, setQuizAnswers] = useState({});
-  const [analysis, setAnalysis] = useState(null);
+  const [selectedTier, setSelectedTier] = useState('mid');
   const [isDeliveryOpen, setIsDeliveryOpen] = useState(false);
   const [chatOrderId, setChatOrderId] = useState(null);
+
   const [catalog, setCatalog] = useState(INITIAL_CATALOG);
+  const [stocksMap, setStocksMap] = useState({});
   const [ordersByUid, setOrdersByUid] = useState([]);
   const [ordersByEmail, setOrdersByEmail] = useState([]);
   const [toastMessage, setToastMessage] = useState('');
@@ -281,11 +314,54 @@ function FlaxAppContent() {
   const isAdmin = role === 'admin';
   const isCosmetologist = role === 'cosmetologist';
   const isClient = role === 'client';
+  const canSeeStocks = isAdmin || isCosmetologist;
 
   const notify = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3800);
   };
+
+  // Публичный каталог препаратов (виден всем)
+  useEffect(() => {
+    const unsub = onSnapshot(
+      collection(db, 'products'),
+      (snap) => {
+        if (snap.empty) {
+          setCatalog(INITIAL_CATALOG);
+          return;
+        }
+        const list = [];
+        snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+        setCatalog(list);
+      },
+      (err) => {
+        console.error('Products read error:', err);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  // Закрытые остатки и склады (только косметолог и админ/курьер)
+  useEffect(() => {
+    if (!authReady || !canSeeStocks) {
+      setStocksMap({});
+      return;
+    }
+    const unsub = onSnapshot(
+      collection(db, 'product_stocks'),
+      (snap) => {
+        const map = {};
+        snap.forEach((d) => {
+          map[d.id] = d.data()?.stocks || { gagra: 0, gudauta: 0, sukhum: 0 };
+        });
+        setStocksMap(map);
+      },
+      (err) => {
+        console.error('Stocks read error:', err);
+      }
+    );
+    return () => unsub();
+  }, [authReady, canSeeStocks]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (currentUser) => {
@@ -396,6 +472,11 @@ function FlaxAppContent() {
     [orders, chatOrderId]
   );
 
+  const analysis = useMemo(
+    () => buildProtocolForTier(catalog, quizAnswers, selectedTier),
+    [catalog, quizAnswers, selectedTier]
+  );
+
   const handleAnswerSelect = (val) => {
     const curQ = QUIZ_QUESTIONS[quizStep];
     const nextAnswers = { ...quizAnswers, [curQ.id]: val };
@@ -404,8 +485,7 @@ function FlaxAppContent() {
     if (quizStep < QUIZ_QUESTIONS.length - 1) {
       setQuizStep(quizStep + 1);
     } else {
-      const res = analyzeSkinAnswers(nextAnswers);
-      setAnalysis(res);
+      setSelectedTier('mid');
       setView('results');
     }
   };
@@ -500,9 +580,11 @@ function FlaxAppContent() {
           />
         )}
 
-        {view === 'results' && analysis && (
+        {view === 'results' && (
           <ResultsView
             analysis={analysis}
+            selectedTier={selectedTier}
+            onSelectTier={setSelectedTier}
             onOpenDelivery={() => setIsDeliveryOpen(true)}
             onRetake={() => {
               setQuizStep(0);
@@ -531,14 +613,7 @@ function FlaxAppContent() {
             orders={orders}
             onOpenChat={(orderId) => setChatOrderId(orderId)}
             onReorder={(order) => {
-              setAnalysis({
-                skinType: order.skinType || 'Повторный подбор',
-                recommendedSet: order.set,
-                warnings: [],
-                products: [],
-                totalSum: Number(order.totalSum) || 8250,
-                preferredCity: order.city || userProfile?.city || 'sukhum',
-              });
+              setSelectedTier(order.priceTier || 'mid');
               setIsDeliveryOpen(true);
               notify(`Оформление повторного заказа «${order.set}»`);
             }}
@@ -557,7 +632,7 @@ function FlaxAppContent() {
           <CosmetologistView
             orders={orders}
             catalog={catalog}
-            onUpdateCatalog={setCatalog}
+            stocksMap={stocksMap}
             onOpenChat={(orderId) => setChatOrderId(orderId)}
             notify={notify}
           />
@@ -566,6 +641,8 @@ function FlaxAppContent() {
         {view === 'courier' && isAdmin && (
           <CourierAdminView
             orders={orders}
+            catalog={catalog}
+            stocksMap={stocksMap}
             notify={notify}
           />
         )}
@@ -607,7 +684,7 @@ export default function App() {
   );
 }
 
-/* --- 1. ГЛАВНЫЙ ЭКРАН (HOME) --- */
+/* --- 1. ГЛАВНЫЙ ЭКРАН --- */
 function HomeView({ onStartQuiz }) {
   return (
     <div className="space-y-12 text-center">
@@ -623,7 +700,7 @@ function HomeView({ onStartQuiz }) {
           </span>
         </h1>
         <p className="text-sm leading-relaxed text-[#d4af37]/80 sm:text-base">
-          Пройдите быстрый экспертный тест из 20 вопросов без обязательной регистрации. Косметолог подберёт формулу с доставкой в Гагру, Гудауту или Сухум уже в эту пятницу.
+          Пройдите тест из 20 вопросов: мы подберём протокол ухода, а вы выберете бюджетный, средний или дорогой сегмент с доставкой в Гагру, Гудауту или Сухум.
         </p>
         <div className="pt-4">
           <button onClick={onStartQuiz} className="btn-gold rounded-full px-8 py-3.5 text-base sm:text-lg">
@@ -634,51 +711,44 @@ function HomeView({ onStartQuiz }) {
 
       <div className="grid grid-cols-1 gap-6 text-left md:grid-cols-3">
         <div className="glass-card rounded-2xl p-6">
-          <div className="text-xs uppercase tracking-wider text-[#d4af37]">Базовый уход</div>
-          <h3 className="mt-2 text-lg font-bold text-[#f5efe0]">Зимний старт &amp; Увлажнение</h3>
+          <div className="text-xs uppercase tracking-wider text-[#d4af37]">Бюджетный сегмент</div>
+          <h3 className="mt-2 text-lg font-bold text-[#f5efe0]">Базовый зимний старт</h3>
           <p className="mt-2 text-xs leading-relaxed text-gray-300">
-            Деликатное очищение, тонизация и защита липидного слоя от морского бриза и сухого воздуха обогревателей.
+            Очищение, тонизация и защита барьера по доступной цене — состав и сумма рассчитываются по каталогу.
           </p>
-          <div className="mt-4 font-semibold text-[#e8cb7a]">от 7 800 ₽</div>
         </div>
 
         <div className="glass-card relative rounded-2xl border-[#d4af37]/50 p-6 shadow-xl">
           <span className="absolute -top-3 right-4 rounded-full bg-[#d4af37] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#06150f]">
-            Хит сезона
+            Рекомендуем
           </span>
-          <div className="text-xs uppercase tracking-wider text-[#d4af37]">Интенсивный</div>
+          <div className="text-xs uppercase tracking-wider text-[#d4af37]">Средний сегмент</div>
           <h3 className="mt-2 text-lg font-bold text-[#f5efe0]">Сияние &amp; Защита</h3>
           <p className="mt-2 text-xs leading-relaxed text-gray-300">
-            Сыворотка с Витамином С, лёгкий матирующий баланс и максимальный экран SPF 50+ против фотостарения.
+            Сбалансированный курс с активами и SPF 50+ под ваш тип кожи.
           </p>
-          <div className="mt-4 font-semibold text-[#e8cb7a]">от 8 250 ₽</div>
         </div>
 
         <div className="glass-card rounded-2xl p-6">
-          <div className="text-xs uppercase tracking-wider text-[#d4af37]">Премиум лифтинг</div>
+          <div className="text-xs uppercase tracking-wider text-[#d4af37]">Дорогой сегмент</div>
           <h3 className="mt-2 text-lg font-bold text-[#f5efe0]">Роскошное преображение Royal</h3>
           <p className="mt-2 text-xs leading-relaxed text-gray-300">
-            Золотая маска Royal Gold 2027, антиоксидантная сыворотка и бархатный крем глубокой регенерации.
+            Премиальные формулы и интенсивный лифтинг с актуальным расчётом стоимости.
           </p>
-          <div className="mt-4 font-semibold text-[#e8cb7a]">от 10 400 ₽</div>
         </div>
       </div>
     </div>
   );
 }
 
-/* --- 2. ЭКРАН КВИЗА (QUIZ) --- */
+/* --- 2. КВИЗ --- */
 function QuizView({ step, total, question, selectedVal, onSelect, onPrev }) {
   const progress = Math.round(((step + 1) / total) * 100);
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="flex items-center justify-between text-xs text-[#d4af37]">
-        <button
-          onClick={onPrev}
-          disabled={step === 0}
-          className="inline-flex items-center space-x-1 disabled:opacity-30"
-        >
+        <button onClick={onPrev} disabled={step === 0} className="inline-flex items-center space-x-1 disabled:opacity-30">
           <ChevronLeft className="h-4 w-4" />
           <span>Назад</span>
         </button>
@@ -686,10 +756,7 @@ function QuizView({ step, total, question, selectedVal, onSelect, onPrev }) {
       </div>
 
       <div className="h-2 w-full overflow-hidden rounded-full bg-[#081e14]">
-        <div
-          className="h-full bg-gradient-to-r from-[#c9a24b] to-[#e8cb7a] transition-all duration-300"
-          style={{ width: `${progress}%` }}
-        />
+        <div className="h-full bg-gradient-to-r from-[#c9a24b] to-[#e8cb7a] transition-all duration-300" style={{ width: `${progress}%` }} />
       </div>
 
       <div className="glass-card space-y-6 rounded-3xl p-6 sm:p-8">
@@ -717,8 +784,8 @@ function QuizView({ step, total, question, selectedVal, onSelect, onPrev }) {
   );
 }
 
-/* --- 3. ЭКРАН РЕЗУЛЬТАТОВ (RESULTS) --- */
-function ResultsView({ analysis, onOpenDelivery, onRetake }) {
+/* --- 3. РЕЗУЛЬТАТЫ + ВЫБОР ЦЕНОВОГО СЕГМЕНТА --- */
+function ResultsView({ analysis, selectedTier, onSelectTier, onOpenDelivery, onRetake }) {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <div className="glass-card space-y-4 rounded-3xl p-6 text-center sm:p-8">
@@ -730,8 +797,27 @@ function ResultsView({ analysis, onOpenDelivery, onRetake }) {
           Ваш тип кожи: <span className="text-[#e8cb7a]">{analysis.skinType}</span>
         </h2>
         <p className="text-sm text-gray-300">
-          Рекомендованный праздничный протокол: <strong className="text-[#f5efe0]">{analysis.recommendedSet}</strong>
+          Выберите ценовой сегмент — состав и итоговая цена пересчитаются автоматически:
         </p>
+
+        <div className="grid grid-cols-3 gap-2 pt-2">
+          {PRICE_TIERS.map((t) => {
+            const active = selectedTier === t.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() => onSelectTier(t.id)}
+                className={`rounded-2xl border px-3 py-3 text-xs font-semibold transition-all sm:text-sm ${
+                  active
+                    ? 'border-[#d4af37] bg-[#d4af37]/25 text-[#fff8e1] shadow-lg'
+                    : 'border-[#d4af37]/20 bg-[#06150f]/60 text-gray-300 hover:border-[#d4af37]/50'
+                }`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {analysis.warnings.length > 0 && (
@@ -746,24 +832,30 @@ function ResultsView({ analysis, onOpenDelivery, onRetake }) {
       )}
 
       <div className="glass-card space-y-4 rounded-3xl p-6 sm:p-8">
-        <h3 className="text-lg font-bold text-[#e8cb7a]">Состав подобранного набора:</h3>
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-bold text-[#e8cb7a]">Подобранный уход ({analysis.tierLabel}):</h3>
+          <span className="text-xs text-gray-400">{analysis.products.length} средств</span>
+        </div>
         <div className="divide-y divide-[#d4af37]/15">
           {analysis.products.map((p) => (
             <div key={p.id} className="flex items-center justify-between py-3 text-sm">
-              <span className="text-gray-200">{p.name}</span>
-              <span className="font-semibold text-[#f5efe0]">{p.price} ₽</span>
+              <div>
+                <div className="text-gray-100">{p.name}</div>
+                <div className="text-[11px] uppercase tracking-wider text-[#d4af37]/80">{p.step}</div>
+              </div>
+              <span className="font-semibold text-[#f5efe0]">{Number(p.price).toLocaleString()} ₽</span>
             </div>
           ))}
         </div>
         <div className="flex items-center justify-between border-t border-[#d4af37]/30 pt-4 text-base font-bold text-[#e8cb7a]">
-          <span>Итого к оплате при получении:</span>
-          <span className="text-xl">{analysis.totalSum} ₽</span>
+          <span>Итого к оплате:</span>
+          <span className="text-xl">{analysis.totalSum.toLocaleString()} ₽</span>
         </div>
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row">
         <button onClick={onOpenDelivery} className="btn-gold flex-1 rounded-full py-3.5 text-center text-sm font-semibold sm:text-base">
-          Оформить доставку на пятницу
+          Оформить заказ • {analysis.totalSum.toLocaleString()} ₽
         </button>
         <button onClick={onRetake} className="glass-pill rounded-full px-6 py-3.5 text-sm text-[#e8cb7a] hover:bg-[#d4af37]/20">
           Пройти тест заново
@@ -773,7 +865,7 @@ function ResultsView({ analysis, onOpenDelivery, onRetake }) {
   );
 }
 
-/* --- 4. ЭКРАН ВХОДА И РЕГИСТРАЦИИ (AUTH) --- */
+/* --- 4. АВТОРИЗАЦИЯ --- */
 function AuthView({ onSuccess }) {
   const [isRegister, setIsRegister] = useState(false);
   const [email, setEmail] = useState('');
@@ -791,14 +883,7 @@ function AuthView({ onSuccess }) {
       if (isRegister) {
         const cred = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
         const role = getRoleByEmail(normalizedEmail);
-        const profile = {
-          name,
-          phone,
-          isWhatsAppSame,
-          email: normalizedEmail,
-          role,
-          createdAt: serverTimestamp(),
-        };
+        const profile = { name, phone, isWhatsAppSame, email: normalizedEmail, role, createdAt: serverTimestamp() };
         await setDoc(doc(db, 'users', cred.user.uid), profile);
         onSuccess(cred.user, profile);
       } else {
@@ -823,68 +908,32 @@ function AuthView({ onSuccess }) {
             <>
               <div>
                 <label className="mb-1 block text-xs text-gray-300">Ваше Имя</label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Анастасия"
-                  className="glass-input w-full rounded-xl px-4 py-2.5 text-sm"
-                />
+                <input type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Анастасия" className="glass-input w-full rounded-xl px-4 py-2.5 text-sm" />
               </div>
               <div>
                 <label className="mb-1 block text-xs text-gray-300">Телефон в Абхазии</label>
-                <input
-                  type="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+7 (940) 000-00-00"
-                  className="glass-input w-full rounded-xl px-4 py-2.5 text-sm"
-                />
+                <input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+7 (940) 000-00-00" className="glass-input w-full rounded-xl px-4 py-2.5 text-sm" />
               </div>
               <label className="flex cursor-pointer items-center space-x-2 text-xs text-gray-300">
-                <input
-                  type="checkbox"
-                  checked={isWhatsAppSame}
-                  onChange={(e) => setIsWhatsAppSame(e.target.checked)}
-                  className="rounded border-[#d4af37] text-[#d4af37] focus:ring-0"
-                />
+                <input type="checkbox" checked={isWhatsAppSame} onChange={(e) => setIsWhatsAppSame(e.target.checked)} className="rounded border-[#d4af37] text-[#d4af37] focus:ring-0" />
                 <span>WhatsApp на этом же номере</span>
               </label>
             </>
           )}
           <div>
             <label className="mb-1 block text-xs text-gray-300">Электронная почта</label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="user@example.com"
-              className="glass-input w-full rounded-xl px-4 py-2.5 text-sm"
-            />
+            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="user@example.com" className="glass-input w-full rounded-xl px-4 py-2.5 text-sm" />
           </div>
           <div>
             <label className="mb-1 block text-xs text-gray-300">Пароль</label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="glass-input w-full rounded-xl px-4 py-2.5 text-sm"
-            />
+            <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="glass-input w-full rounded-xl px-4 py-2.5 text-sm" />
           </div>
           <button type="submit" className="btn-gold w-full rounded-xl py-3 text-sm font-semibold">
             {isRegister ? 'Зарегистрироваться' : 'Войти'}
           </button>
         </form>
         <div className="text-center">
-          <button
-            onClick={() => setIsRegister(!isRegister)}
-            className="text-xs text-[#d4af37] underline hover:text-[#f5efe0]"
-          >
+          <button onClick={() => setIsRegister(!isRegister)} className="text-xs text-[#d4af37] underline hover:text-[#f5efe0]">
             {isRegister ? 'Уже есть профиль? Войти' : 'Нет аккаунта? Зарегистрироваться'}
           </button>
         </div>
@@ -893,7 +942,7 @@ function AuthView({ onSuccess }) {
   );
 }
 
-/* --- 5. МОДАЛЬНОЕ ОКНО ДОСТАВКИ (С АВТОЗАПОЛНЕНИЕМ ПРОФИЛЯ) --- */
+/* --- 5. МОДАЛКА ДОСТАВКИ --- */
 function DeliveryModal({ analysis, user, userProfile, onProfileSaved, onClose, onSuccess, onError }) {
   const [name, setName] = useState(userProfile?.name || user?.displayName || '');
   const [phone, setPhone] = useState(userProfile?.phone || '+7 ');
@@ -929,9 +978,17 @@ function DeliveryModal({ analysis, user, userProfile, onProfileSaved, onClose, o
       address,
       fridaySlot: slot,
       paymentMethod,
-      set: analysis?.recommendedSet || 'Зимний старт & Увлажнение',
+      priceTier: analysis?.tier || 'mid',
+      set: analysis?.recommendedSet || 'Средний уход',
       skinType: analysis?.skinType || 'Не указан',
-      totalSum: analysis?.totalSum || 8250,
+      items: (analysis?.products || []).map((p) => ({
+        id: p.id,
+        name: p.name,
+        price: Number(p.price) || 0,
+        step: p.step || '',
+        tier: p.tier || 'mid',
+      })),
+      totalSum: Number(analysis?.totalSum) || 0,
       status: 'pending',
       rejectReason: '',
       cosmetologistComment: '',
@@ -961,49 +1018,26 @@ function DeliveryModal({ analysis, user, userProfile, onProfileSaved, onClose, o
         <button onClick={onClose} className="absolute right-4 top-4 text-gray-400 hover:text-white">✕</button>
         <h3 className="text-xl font-bold text-[#e8cb7a]">Пятничная доставка по Абхазии</h3>
         <p className="mt-1 text-xs text-gray-300">
-          {user ? 'Данные профиля подставляются автоматически и сохраняются.' : 'Курьер доставляет заказы еженедельно по пятницам.'}
+          Сегмент: <strong className="text-[#e8cb7a]">{analysis?.tierLabel}</strong> • Итого: <strong className="text-[#f5efe0]">{(analysis?.totalSum || 0).toLocaleString()} ₽</strong>
         </p>
 
         <form onSubmit={handleOrder} className="mt-6 space-y-4">
           <div>
             <label className="mb-1 block text-xs text-gray-300">Имя получателя</label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Анастасия"
-              className="glass-input w-full rounded-xl px-4 py-2.5 text-sm"
-            />
+            <input type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Анастасия" className="glass-input w-full rounded-xl px-4 py-2.5 text-sm" />
           </div>
           <div>
             <label className="mb-1 block text-xs text-gray-300">Контактный телефон</label>
-            <input
-              type="tel"
-              required
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+7 (940) 000-00-00"
-              className="glass-input w-full rounded-xl px-4 py-2.5 text-sm"
-            />
+            <input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+7 (940) 000-00-00" className="glass-input w-full rounded-xl px-4 py-2.5 text-sm" />
           </div>
           <label className="flex cursor-pointer items-center space-x-2 text-xs text-gray-300">
-            <input
-              type="checkbox"
-              checked={isWhatsAppSame}
-              onChange={(e) => setIsWhatsAppSame(e.target.checked)}
-              className="rounded border-[#d4af37] text-[#d4af37] focus:ring-0"
-            />
+            <input type="checkbox" checked={isWhatsAppSame} onChange={(e) => setIsWhatsAppSame(e.target.checked)} className="rounded border-[#d4af37] text-[#d4af37] focus:ring-0" />
             <span>WhatsApp на этом же номере</span>
           </label>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-xs text-gray-300">Город доставки</label>
-              <select
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                className="glass-input w-full rounded-xl bg-[#06150f] px-3 py-2 text-sm"
-              >
+              <select value={city} onChange={(e) => setCity(e.target.value)} className="glass-input w-full rounded-xl bg-[#06150f] px-3 py-2 text-sm">
                 <option value="gagra">Гагра</option>
                 <option value="gudauta">Гудаута</option>
                 <option value="sukhum">Сухум</option>
@@ -1011,11 +1045,7 @@ function DeliveryModal({ analysis, user, userProfile, onProfileSaved, onClose, o
             </div>
             <div>
               <label className="mb-1 block text-xs text-gray-300">Слот в пятницу</label>
-              <select
-                value={slot}
-                onChange={(e) => setSlot(e.target.value)}
-                className="glass-input w-full rounded-xl bg-[#06150f] px-3 py-2 text-sm"
-              >
+              <select value={slot} onChange={(e) => setSlot(e.target.value)} className="glass-input w-full rounded-xl bg-[#06150f] px-3 py-2 text-sm">
                 <option value="10:00 - 14:00">10:00 - 14:00</option>
                 <option value="14:00 - 18:00">14:00 - 18:00</option>
                 <option value="18:00 - 21:00">18:00 - 21:00</option>
@@ -1024,41 +1054,22 @@ function DeliveryModal({ analysis, user, userProfile, onProfileSaved, onClose, o
           </div>
           <div>
             <label className="mb-1 block text-xs text-gray-300">Точный адрес или ориентир</label>
-            <input
-              type="text"
-              required
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="пр-т Аиааира 45, кв 12 (или ориентир)"
-              className="glass-input w-full rounded-xl px-4 py-2.5 text-sm"
-            />
+            <input type="text" required value={address} onChange={(e) => setAddress(e.target.value)} placeholder="пр-т Аиааира 45, кв 12" className="glass-input w-full rounded-xl px-4 py-2.5 text-sm" />
           </div>
           <div>
             <label className="mb-1 block text-xs text-gray-300">Способ оплаты</label>
             <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('cash')}
-                className={`rounded-xl border p-2.5 text-xs font-semibold ${
-                  paymentMethod === 'cash' ? 'border-[#d4af37] bg-[#d4af37]/20 text-[#fff8e1]' : 'border-gray-700 bg-black/30 text-gray-300'
-                }`}
-              >
+              <button type="button" onClick={() => setPaymentMethod('cash')} className={`rounded-xl border p-2.5 text-xs font-semibold ${paymentMethod === 'cash' ? 'border-[#d4af37] bg-[#d4af37]/20 text-[#fff8e1]' : 'border-gray-700 bg-black/30 text-gray-300'}`}>
                 Наличными курьеру
               </button>
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('transfer')}
-                className={`rounded-xl border p-2.5 text-xs font-semibold ${
-                  paymentMethod === 'transfer' ? 'border-[#d4af37] bg-[#d4af37]/20 text-[#fff8e1]' : 'border-gray-700 bg-black/30 text-gray-300'
-                }`}
-              >
+              <button type="button" onClick={() => setPaymentMethod('transfer')} className={`rounded-xl border p-2.5 text-xs font-semibold ${paymentMethod === 'transfer' ? 'border-[#d4af37] bg-[#d4af37]/20 text-[#fff8e1]' : 'border-gray-700 bg-black/30 text-gray-300'}`}>
                 Онлайн-перевод
               </button>
             </div>
           </div>
           <div className="border-t border-[#d4af37]/20 pt-4">
             <button type="submit" disabled={loading} className="btn-gold w-full rounded-xl py-3 text-sm font-semibold">
-              {loading ? 'Регистрация...' : `Подтвердить заказ • ${analysis?.totalSum || 8250} ₽`}
+              {loading ? 'Регистрация...' : `Подтвердить заказ • ${(analysis?.totalSum || 0).toLocaleString()} ₽`}
             </button>
           </div>
         </form>
@@ -1067,7 +1078,7 @@ function DeliveryModal({ analysis, user, userProfile, onProfileSaved, onClose, o
   );
 }
 
-/* --- РАЗДЕЛ «ЧАТЫ» (СПИСОК ДИАЛОГОВ ПО КЛИЕНТАМ) --- */
+/* --- РАЗДЕЛ «ЧАТЫ» --- */
 function ChatsListView({ orders, role, onOpenChat }) {
   const threads = useMemo(() => {
     return [...orders].sort((a, b) => {
@@ -1084,12 +1095,9 @@ function ChatsListView({ orders, role, onOpenChat }) {
       <div className="glass-card rounded-3xl p-6">
         <h2 className="text-xl font-bold text-[#e8cb7a]">Чаты с клиентами</h2>
         <p className="text-xs text-gray-300">
-          {role === 'cosmetologist'
-            ? 'Выберите клиента, чтобы продолжить переписку по заказу'
-            : 'Ваши диалоги с косметологом по заказам'}
+          {role === 'cosmetologist' ? 'Выберите клиента, чтобы продолжить переписку по заказу' : 'Ваши диалоги с косметологом по заказам'}
         </p>
       </div>
-
       <div className="glass-card divide-y divide-[#d4af37]/20 rounded-3xl p-6">
         {threads.length === 0 ? (
           <p className="py-6 text-center text-xs text-gray-400">Пока нет активных диалогов.</p>
@@ -1098,11 +1106,7 @@ function ChatsListView({ orders, role, onOpenChat }) {
             const msgs = Array.isArray(o.messages) ? o.messages : [];
             const lastMsg = msgs[msgs.length - 1]?.text || o.cosmetologistComment || 'Сообщений пока нет';
             return (
-              <button
-                key={o.id}
-                onClick={() => onOpenChat(o.id)}
-                className="flex w-full items-center justify-between gap-4 py-4 text-left first:pt-0 last:pb-0 hover:opacity-90"
-              >
+              <button key={o.id} onClick={() => onOpenChat(o.id)} className="flex w-full items-center justify-between gap-4 py-4 text-left first:pt-0 last:pb-0 hover:opacity-90">
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center space-x-2">
                     <span className="truncate font-bold text-[#e8cb7a]">{o.name || o.email}</span>
@@ -1122,7 +1126,7 @@ function ChatsListView({ orders, role, onOpenChat }) {
   );
 }
 
-/* --- МОДАЛЬНОЕ ОКНО ДИАЛОГА КЛИЕНТ <-> КОСМЕТОЛОГ --- */
+/* --- МОДАЛКА ДИАЛОГА --- */
 function OrderChatModal({ order, senderRole, onClose, notify }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -1130,12 +1134,7 @@ function OrderChatModal({ order, senderRole, onClose, notify }) {
   const messages = useMemo(() => {
     const list = Array.isArray(order.messages) ? [...order.messages] : [];
     if (list.length === 0 && order.cosmetologistComment) {
-      list.push({
-        id: 'legacy-comment',
-        sender: 'cosmetologist',
-        text: order.cosmetologistComment,
-        createdAt: order.createdAt || '',
-      });
+      list.push({ id: 'legacy-comment', sender: 'cosmetologist', text: order.cosmetologistComment, createdAt: order.createdAt || '' });
     }
     return list;
   }, [order]);
@@ -1145,12 +1144,7 @@ function OrderChatModal({ order, senderRole, onClose, notify }) {
     const clean = text.trim();
     if (!clean) return;
     setSending(true);
-    const msgObj = {
-      id: `msg-${Date.now()}`,
-      sender: senderRole,
-      text: clean,
-      createdAt: new Date().toISOString(),
-    };
+    const msgObj = { id: `msg-${Date.now()}`, sender: senderRole, text: clean, createdAt: new Date().toISOString() };
     const patch = { messages: arrayUnion(msgObj) };
     if (senderRole === 'cosmetologist') patch.cosmetologistComment = clean;
 
@@ -1172,26 +1166,17 @@ function OrderChatModal({ order, senderRole, onClose, notify }) {
             <h3 className="text-base font-bold text-[#e8cb7a]">Диалог по заказу {order.orderId}</h3>
             <p className="text-xs text-gray-300">{order.name} • {order.set}</p>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-white">
-            <X className="h-5 w-5" />
-          </button>
+          <button onClick={onClose} className="text-gray-400 hover:text-white"><X className="h-5 w-5" /></button>
         </div>
 
         <div className="my-4 flex-1 space-y-2.5 overflow-y-auto pr-1">
           {messages.length === 0 ? (
-            <p className="py-8 text-center text-xs text-gray-400">Сообщений пока нет. Напишите первый совет или вопрос.</p>
+            <p className="py-8 text-center text-xs text-gray-400">Сообщений пока нет.</p>
           ) : (
             messages.map((m) => {
               const isCosm = m.sender === 'cosmetologist';
               return (
-                <div
-                  key={m.id}
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs ${
-                    isCosm
-                      ? 'border border-[#d4af37]/40 bg-[#d4af37]/20 text-[#fff8e1]'
-                      : 'ml-auto border border-emerald-700/40 bg-[#06150f]/90 text-gray-100'
-                  }`}
-                >
+                <div key={m.id} className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs ${isCosm ? 'border border-[#d4af37]/40 bg-[#d4af37]/20 text-[#fff8e1]' : 'ml-auto border border-emerald-700/40 bg-[#06150f]/90 text-gray-100'}`}>
                   <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#e8cb7a]">
                     {isCosm ? 'Косметолог' : 'Клиент'}
                   </div>
@@ -1203,18 +1188,8 @@ function OrderChatModal({ order, senderRole, onClose, notify }) {
         </div>
 
         <form onSubmit={handleSend} className="flex space-x-2 border-t border-[#d4af37]/20 pt-3">
-          <input
-            type="text"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={senderRole === 'cosmetologist' ? 'Написать совет клиенту...' : 'Ответить косметологу...'}
-            className="glass-input flex-1 rounded-xl px-3.5 py-2 text-xs sm:text-sm"
-          />
-          <button
-            type="submit"
-            disabled={sending || !text.trim()}
-            className="btn-gold flex items-center space-x-1 rounded-xl px-4 py-2 text-xs disabled:opacity-50"
-          >
+          <input type="text" value={text} onChange={(e) => setText(e.target.value)} placeholder={senderRole === 'cosmetologist' ? 'Написать совет клиенту...' : 'Ответить косметологу...'} className="glass-input flex-1 rounded-xl px-3.5 py-2 text-xs sm:text-sm" />
+          <button type="submit" disabled={sending || !text.trim()} className="btn-gold flex items-center space-x-1 rounded-xl px-4 py-2 text-xs disabled:opacity-50">
             <Send className="h-4 w-4" />
             <span>Отправить</span>
           </button>
@@ -1224,7 +1199,7 @@ function OrderChatModal({ order, senderRole, onClose, notify }) {
   );
 }
 
-/* --- 6. КАБИНЕТ КЛИЕНТА (CLIENT CABINET) --- */
+/* --- 6. КАБИНЕТ КЛИЕНТА (БЕЗ ОСТАТКОВ И СКЛАДОВ) --- */
 function ClientCabinetView({ user, orders, onReorder, onOpenChat }) {
   return (
     <div className="space-y-6">
@@ -1253,24 +1228,23 @@ function ClientCabinetView({ user, orders, onReorder, onOpenChat }) {
                       <span className="text-xs text-gray-400">({o.orderId})</span>
                     </div>
                     <div className="text-xs text-gray-300">
-                      {o.city?.toUpperCase()} • {o.fridaySlot} • {o.totalSum} ₽
+                      {o.city?.toUpperCase()} • {o.fridaySlot} • {Number(o.totalSum || 0).toLocaleString()} ₽
                     </div>
+                    {Array.isArray(o.items) && o.items.length > 0 && (
+                      <div className="text-[11px] text-gray-400">
+                        Состав: {o.items.map((i) => `${i.name} (${i.price} ₽)`).join(', ')}
+                      </div>
+                    )}
                     {o.cosmetologistComment && (
                       <div className="text-xs italic text-[#d4af37]">Совет косметолога: {o.cosmetologistComment}</div>
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={() => onOpenChat(o.id)}
-                      className="glass-pill flex items-center space-x-1.5 rounded-full px-3.5 py-1.5 text-xs text-[#e8cb7a] hover:bg-[#d4af37]/20"
-                    >
+                    <button onClick={() => onOpenChat(o.id)} className="glass-pill flex items-center space-x-1.5 rounded-full px-3.5 py-1.5 text-xs text-[#e8cb7a] hover:bg-[#d4af37]/20">
                       <MessageCircle className="h-3.5 w-3.5" />
                       <span>{hasAdvice ? `Диалог (${Math.max(msgCount, 1)})` : 'Чат'}</span>
                     </button>
-                    <button
-                      onClick={() => onReorder(o)}
-                      className="btn-gold flex items-center space-x-1.5 rounded-full px-4 py-1.5 text-xs font-semibold"
-                    >
+                    <button onClick={() => onReorder(o)} className="btn-gold flex items-center space-x-1.5 rounded-full px-4 py-1.5 text-xs font-semibold">
                       <RefreshCw className="h-3 w-3" />
                       <span>Повторить заказ</span>
                     </button>
@@ -1285,9 +1259,12 @@ function ClientCabinetView({ user, orders, onReorder, onOpenChat }) {
   );
 }
 
-/* --- 7. ПАНЕЛЬ КОСМЕТОЛОГА (COSMETOLOGIST VIEW) --- */
-function CosmetologistView({ orders, catalog, onUpdateCatalog, onOpenChat, notify }) {
+/* --- 7. ПАНЕЛЬ КОСМЕТОЛОГА (РЕДАКТОР ПРЕПАРАТОВ, ЦЕН И СКЛАДОВ) --- */
+function CosmetologistView({ orders, catalog, stocksMap, onOpenChat, notify }) {
   const [filter, setFilter] = useState('all');
+  const [drafts, setDrafts] = useState({});
+  const [savingId, setSavingId] = useState('');
+  const [seeding, setSeeding] = useState(false);
 
   const filteredOrders = useMemo(() => {
     let list = [...orders];
@@ -1296,9 +1273,76 @@ function CosmetologistView({ orders, catalog, onUpdateCatalog, onOpenChat, notif
     return list.sort((a, b) => (a.status === 'rejected' ? -1 : 1));
   }, [orders, filter]);
 
-  const toggleProductVisibility = (prodId) => {
-    onUpdateCatalog(catalog.map((p) => (p.id === prodId ? { ...p, visible: !p.visible } : p)));
-    notify('Видимость товара обновлена');
+  const getDraft = (p) => {
+    const existing = drafts[p.id];
+    const st = stocksMap[p.id] || INITIAL_STOCKS[p.id] || { gagra: 0, gudauta: 0, sukhum: 0 };
+    return {
+      name: existing?.name ?? p.name,
+      price: existing?.price ?? p.price,
+      tier: existing?.tier ?? p.tier ?? 'mid',
+      visible: existing?.visible ?? (p.visible !== false),
+      gagra: existing?.gagra ?? st.gagra ?? 0,
+      gudauta: existing?.gudauta ?? st.gudauta ?? 0,
+      sukhum: existing?.sukhum ?? st.sukhum ?? 0,
+    };
+  };
+
+  const patchDraft = (id, p, patch) => {
+    setDrafts((prev) => ({ ...prev, [id]: { ...getDraft(p), ...patch } }));
+  };
+
+  const handleSeedCatalog = async () => {
+    setSeeding(true);
+    try {
+      const batch = writeBatch(db);
+      INITIAL_CATALOG.forEach((p) => {
+        batch.set(doc(db, 'products', p.id), p, { merge: true });
+        batch.set(doc(db, 'product_stocks', p.id), {
+          stocks: INITIAL_STOCKS[p.id] || { gagra: 0, gudauta: 0, sukhum: 0 },
+          updatedAt: new Date().toISOString(),
+        });
+      });
+      await batch.commit();
+      notify('Каталог и склады инициализированы в Firestore');
+    } catch (e) {
+      notify(`Ошибка инициализации: ${e.code || e.message}`);
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  const handleSaveProduct = async (p) => {
+    const d = getDraft(p);
+    setSavingId(p.id);
+    try {
+      await setDoc(
+        doc(db, 'products', p.id),
+        {
+          name: String(d.name).trim() || p.name,
+          price: Math.max(0, Number(d.price) || 0),
+          tier: d.tier,
+          visible: Boolean(d.visible),
+        },
+        { merge: true }
+      );
+      await setDoc(
+        doc(db, 'product_stocks', p.id),
+        {
+          stocks: {
+            gagra: Math.max(0, Number(d.gagra) || 0),
+            gudauta: Math.max(0, Number(d.gudauta) || 0),
+            sukhum: Math.max(0, Number(d.sukhum) || 0),
+          },
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+      notify(`Сохранено: ${d.name}`);
+    } catch (e) {
+      notify(`Ошибка сохранения: ${e.code || e.message}`);
+    } finally {
+      setSavingId('');
+    }
   };
 
   const handleClearHistory = async () => {
@@ -1317,9 +1361,13 @@ function CosmetologistView({ orders, catalog, onUpdateCatalog, onOpenChat, notif
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h2 className="text-xl font-bold text-[#e8cb7a]">Экспертная панель косметолога</h2>
-          <p className="text-xs text-gray-300">Анализ типов кожи, диалоги с клиентами и остатки складов</p>
+          <p className="text-xs text-gray-300">Диалоги, цены и сегменты (видны всем) • Склады и остатки (только косметолог и курьер)</p>
         </div>
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={handleSeedCatalog} disabled={seeding} className="glass-pill flex items-center space-x-1 rounded-xl px-3 py-1.5 text-xs text-[#e8cb7a]">
+            <Package className="h-3.5 w-3.5" />
+            <span>{seeding ? 'Загрузка...' : 'Синхронизировать базу'}</span>
+          </button>
           <button onClick={() => setFilter('all')} className={`rounded-xl px-3 py-1.5 text-xs ${filter === 'all' ? 'bg-[#d4af37] font-semibold text-black' : 'glass-pill text-gray-300'}`}>Все</button>
           <button onClick={() => setFilter('pending')} className={`rounded-xl px-3 py-1.5 text-xs ${filter === 'pending' ? 'bg-[#d4af37] font-semibold text-black' : 'glass-pill text-gray-300'}`}>Ожидают</button>
           <button onClick={() => setFilter('rejected')} className={`rounded-xl px-3 py-1.5 text-xs ${filter === 'rejected' ? 'bg-red-800 font-semibold text-white' : 'glass-pill text-gray-300'}`}>Не подошло</button>
@@ -1340,7 +1388,7 @@ function CosmetologistView({ orders, catalog, onUpdateCatalog, onOpenChat, notif
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="font-bold text-[#e8cb7a]">{o.name}</span> <span className="text-xs text-gray-400">({o.phone})</span>
-                    <div className="text-xs text-gray-300">Набор: {o.set} • {o.city?.toUpperCase()} • {o.fridaySlot}</div>
+                    <div className="text-xs text-gray-300">Набор: {o.set} • {Number(o.totalSum || 0).toLocaleString()} ₽ • {o.city?.toUpperCase()} • {o.fridaySlot}</div>
                   </div>
                   <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ${o.status === 'rejected' ? 'border border-red-700 bg-red-950 text-red-200' : 'border border-emerald-700 bg-emerald-950 text-emerald-200'}`}>
                     {o.status === 'rejected' ? 'Не подошло / Отказ' : o.status}
@@ -1350,10 +1398,7 @@ function CosmetologistView({ orders, catalog, onUpdateCatalog, onOpenChat, notif
                   <span className="italic text-gray-400">
                     {o.cosmetologistComment ? `Последний совет: ${o.cosmetologistComment}` : 'Диалог ещё не начат'}
                   </span>
-                  <button
-                    onClick={() => onOpenChat(o.id)}
-                    className="glass-pill flex items-center space-x-1 rounded-full px-3 py-1 text-[#e8cb7a] hover:bg-[#d4af37]/20"
-                  >
+                  <button onClick={() => onOpenChat(o.id)} className="glass-pill flex items-center space-x-1 rounded-full px-3 py-1 text-[#e8cb7a] hover:bg-[#d4af37]/20">
                     <MessageCircle className="h-3.5 w-3.5" />
                     <span>{msgCount > 0 ? `Открыть чат (${msgCount})` : '+ Дать совет / Чат'}</span>
                   </button>
@@ -1365,44 +1410,83 @@ function CosmetologistView({ orders, catalog, onUpdateCatalog, onOpenChat, notif
       </div>
 
       <div className="glass-card space-y-4 rounded-3xl p-6">
-        <h3 className="text-lg font-bold text-[#e8cb7a]">Мульти-склады и видимость продуктов:</h3>
-        <div className="divide-y divide-[#d4af37]/15">
-          {catalog.map((p) => (
-            <div key={p.id} className="flex flex-col justify-between gap-3 py-3 text-xs sm:flex-row sm:items-center">
-              <div className="space-y-1">
-                <div className="flex items-center space-x-2 font-semibold text-[#f5efe0]">
-                  <span>{p.name}</span>
-                  <span className="text-[#d4af37]">{p.price} ₽</span>
+        <h3 className="text-lg font-bold text-[#e8cb7a]">Каталог препаратов, цены и закрытые склады:</h3>
+        <div className="space-y-4">
+          {catalog.map((p) => {
+            const d = getDraft(p);
+            return (
+              <div key={p.id} className="space-y-3 rounded-2xl border border-[#d4af37]/20 bg-[#06150f]/60 p-4 text-xs">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                  <input
+                    type="text"
+                    value={d.name}
+                    onChange={(e) => patchDraft(p.id, p, { name: e.target.value })}
+                    className="glass-input rounded-xl px-3 py-2 sm:col-span-5"
+                    placeholder="Название препарата"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    value={d.price}
+                    onChange={(e) => patchDraft(p.id, p, { price: e.target.value })}
+                    className="glass-input rounded-xl px-3 py-2 sm:col-span-2"
+                    placeholder="Цена ₽"
+                  />
+                  <select
+                    value={d.tier}
+                    onChange={(e) => patchDraft(p.id, p, { tier: e.target.value })}
+                    className="glass-input rounded-xl bg-[#06150f] px-2.5 py-2 sm:col-span-3"
+                  >
+                    <option value="budget">Бюджетный</option>
+                    <option value="mid">Средний</option>
+                    <option value="premium">Дорогой</option>
+                  </select>
+                  <div className="flex items-center justify-end gap-2 sm:col-span-2">
+                    <button
+                      type="button"
+                      onClick={() => patchDraft(p.id, p, { visible: !d.visible })}
+                      className="glass-pill rounded-xl p-2 text-[#e8cb7a]"
+                      title={d.visible ? 'Виден клиентам' : 'Скрыт'}
+                    >
+                      {d.visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4 text-gray-400" />}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingId === p.id}
+                      onClick={() => handleSaveProduct(p)}
+                      className="btn-gold flex items-center space-x-1 rounded-xl px-3 py-2"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      <span>{savingId === p.id ? '...' : 'Сохранить'}</span>
+                    </button>
+                  </div>
                 </div>
-                <div className="flex space-x-1.5">
-                  {p.tags.map((t, idx) => (
-                    <span key={idx} className="rounded bg-black/40 px-1.5 py-0.5 text-[10px] text-gray-300">#{t}</span>
-                  ))}
+
+                <div className="grid grid-cols-3 gap-2 pt-1">
+                  <label className="flex items-center justify-between rounded-xl border border-[#d4af37]/15 bg-black/30 px-3 py-1.5">
+                    <span className="text-gray-300">Склад Гагра:</span>
+                    <input type="number" min={0} value={d.gagra} onChange={(e) => patchDraft(p.id, p, { gagra: e.target.value })} className="w-14 bg-transparent text-right font-bold text-[#e8cb7a] focus:outline-none" />
+                  </label>
+                  <label className="flex items-center justify-between rounded-xl border border-[#d4af37]/15 bg-black/30 px-3 py-1.5">
+                    <span className="text-gray-300">Склад Гудаута:</span>
+                    <input type="number" min={0} value={d.gudauta} onChange={(e) => patchDraft(p.id, p, { gudauta: e.target.value })} className="w-14 bg-transparent text-right font-bold text-[#e8cb7a] focus:outline-none" />
+                  </label>
+                  <label className="flex items-center justify-between rounded-xl border border-[#d4af37]/15 bg-black/30 px-3 py-1.5">
+                    <span className="text-gray-300">Склад Сухум:</span>
+                    <input type="number" min={0} value={d.sukhum} onChange={(e) => patchDraft(p.id, p, { sukhum: e.target.value })} className="w-14 bg-transparent text-right font-bold text-[#e8cb7a] focus:outline-none" />
+                  </label>
                 </div>
               </div>
-              <div className="flex items-center space-x-4">
-                <div className="flex items-center space-x-3 text-[11px]">
-                  <span>Гагра: <strong>{p.stocks.gagra}</strong></span>
-                  <span>Гудаута: <strong>{p.stocks.gudauta}</strong></span>
-                  <span>Сухум: <strong>{p.stocks.sukhum}</strong></span>
-                </div>
-                <button
-                  onClick={() => toggleProductVisibility(p.id)}
-                  className="glass-pill rounded-lg p-1.5 text-[#e8cb7a] hover:bg-[#d4af37]/20"
-                >
-                  {p.visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4 text-gray-400" />}
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>
   );
 }
 
-/* --- 8. ПАНЕЛЬ КУРЬЕРА И АДМИНИСТРАТОРА (COURIER & ADMIN) --- */
-function CourierAdminView({ orders, notify }) {
+/* --- 8. ПАНЕЛЬ КУРЬЕРА И АДМИНИСТРАТОРА --- */
+function CourierAdminView({ orders, catalog, stocksMap, notify }) {
   const [slotFilter, setSlotFilter] = useState('all');
 
   const stats = useMemo(() => {
@@ -1463,14 +1547,27 @@ function CourierAdminView({ orders, notify }) {
         </div>
       </div>
 
+      <div className="glass-card rounded-3xl p-6">
+        <h3 className="mb-3 text-base font-bold text-[#e8cb7a]">Остатки по складам (доступно курьеру и косметологу)</h3>
+        <div className="divide-y divide-[#d4af37]/15 text-xs">
+          {catalog.map((p) => {
+            const st = stocksMap[p.id] || INITIAL_STOCKS[p.id] || { gagra: 0, gudauta: 0, sukhum: 0 };
+            return (
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <span className="font-medium text-[#f5efe0]">{p.name}</span>
+                <span className="text-[#d4af37]">
+                  Гагра: <strong>{st.gagra}</strong> • Гудаута: <strong>{st.gudauta}</strong> • Сухум: <strong>{st.sukhum}</strong>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="flex items-center space-x-2 text-xs">
           <span className="text-gray-300">Слот пятницы:</span>
-          <select
-            value={slotFilter}
-            onChange={(e) => setSlotFilter(e.target.value)}
-            className="glass-input rounded-xl bg-[#06150f] px-2.5 py-1 text-xs"
-          >
+          <select value={slotFilter} onChange={(e) => setSlotFilter(e.target.value)} className="glass-input rounded-xl bg-[#06150f] px-2.5 py-1 text-xs">
             <option value="all">Все слоты</option>
             <option value="10:00 - 14:00">10:00 - 14:00</option>
             <option value="14:00 - 18:00">14:00 - 18:00</option>
@@ -1508,27 +1605,17 @@ function CourierAdminView({ orders, notify }) {
                         </div>
                         <div className="text-gray-300">{item.address}</div>
                         <div className="text-[#d4af37]">
-                          {item.fridaySlot} • {item.paymentMethod === 'cash' ? 'Наличные' : 'Перевод'} • {item.totalSum} ₽
+                          {item.fridaySlot} • {item.paymentMethod === 'cash' ? 'Наличные' : 'Перевод'} • {Number(item.totalSum || 0).toLocaleString()} ₽
                         </div>
                       </div>
                       <div className="flex items-center space-x-2">
-                        <button
-                          onClick={() => handleCopyAddress(item.address, item.phone)}
-                          className="glass-pill rounded-lg p-1.5 text-gray-300 hover:text-white"
-                          title="Копировать адрес"
-                        >
+                        <button onClick={() => handleCopyAddress(item.address, item.phone)} className="glass-pill rounded-lg p-1.5 text-gray-300 hover:text-white" title="Копировать адрес">
                           <Copy className="h-4 w-4" />
                         </button>
-                        <button
-                          onClick={() => handleStatusChange(item.id, 'completed')}
-                          className="rounded-lg border border-emerald-700/60 bg-emerald-950 px-2.5 py-1 text-[11px] text-emerald-200"
-                        >
+                        <button onClick={() => handleStatusChange(item.id, 'completed')} className="rounded-lg border border-emerald-700/60 bg-emerald-950 px-2.5 py-1 text-[11px] text-emerald-200">
                           Доставлен
                         </button>
-                        <button
-                          onClick={() => handleStatusChange(item.id, 'rejected')}
-                          className="rounded-lg border border-red-700/60 bg-red-950 px-2.5 py-1 text-[11px] text-red-200"
-                        >
+                        <button onClick={() => handleStatusChange(item.id, 'rejected')} className="rounded-lg border border-red-700/60 bg-red-950 px-2.5 py-1 text-[11px] text-red-200">
                           Отказ
                         </button>
                       </div>
@@ -1544,7 +1631,7 @@ function CourierAdminView({ orders, notify }) {
   );
 }
 
-/* --- ОБЁРТКА ERROR BOUNDARY --- */
+/* --- ERROR BOUNDARY --- */
 class ErrorBoundary extends Component {
   constructor(props) {
     super(props);
