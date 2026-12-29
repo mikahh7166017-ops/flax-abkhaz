@@ -395,7 +395,9 @@ function FlaxAppContent() {
   const isAdmin = role === 'admin';
   const isCosmetologist = role === 'cosmetologist';
   const isClient = role === 'client';
-  const canSeeStocks = isAdmin || isCosmetologist;
+  const isStaff = isAdmin || isCosmetologist;
+  const canSeeStocks = isStaff;
+  const canUseCart = !isStaff;
 
   const notify = (msg) => {
     setToastMessage(msg);
@@ -409,7 +411,7 @@ function FlaxAppContent() {
   }, [cart]);
 
   const addToCart = (product) => {
-    if (!product) return;
+    if (!canUseCart || !product) return;
     setCart((prev) => {
       const existing = prev.find((i) => i.id === product.id);
       if (existing) {
@@ -432,7 +434,7 @@ function FlaxAppContent() {
   };
 
   const addProtocolToCart = (products) => {
-    if (!Array.isArray(products) || products.length === 0) return;
+    if (!canUseCart || !Array.isArray(products) || products.length === 0) return;
     setCart((prev) => {
       const next = [...prev];
       products.forEach((p) => {
@@ -535,6 +537,9 @@ function FlaxAppContent() {
 
   useEffect(() => {
     if (!authReady) return;
+    if (isStaff && isCartOpen) {
+      setIsCartOpen(false);
+    }
     if (!user && (view === 'client' || view === 'cosmetologist' || view === 'courier' || view === 'chats')) {
       setView('auth');
       return;
@@ -557,7 +562,7 @@ function FlaxAppContent() {
     if (isAdmin && (view === 'catalog' || view === 'home')) {
       setView('courier');
     }
-  }, [authReady, user, view, isAdmin, isCosmetologist]);
+  }, [authReady, user, view, isAdmin, isCosmetologist, isStaff, isCartOpen]);
 
   useEffect(() => {
     if (!authReady || !user) return;
@@ -640,7 +645,7 @@ function FlaxAppContent() {
   };
 
   const openCartDelivery = () => {
-    if (cart.length === 0) return;
+    if (!canUseCart || cart.length === 0) return;
     const expandedItems = cart.map((item) => ({
       id: item.id,
       name: item.name,
@@ -687,7 +692,7 @@ function FlaxAppContent() {
 
       <header className="relative z-20 mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4">
         <div
-          onClick={() => setView(isAdmin ? 'courier' : 'home')}
+          onClick={() => setView(isAdmin ? 'courier' : isCosmetologist ? 'cosmetologist' : 'home')}
           className="cursor-pointer text-xl font-bold tracking-widest text-[#e8cb7a] transition-opacity hover:opacity-90 sm:text-2xl"
         >
           FLAX ABKHAZ <span className="text-xs font-normal text-[#d4af37]/70">2027</span>
@@ -696,29 +701,30 @@ function FlaxAppContent() {
         <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
           {/* У курьера/админа убраны каталог и корзина */}
           {!isAdmin && (
-            <>
-              <button
-                onClick={() => setView('catalog')}
-                className={`glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20 ${
-                  view === 'catalog' ? 'border-[#d4af37] bg-[#d4af37]/25 text-[#fff8e1]' : ''
-                }`}
-              >
-                Каталог
-              </button>
+            <button
+              onClick={() => setView('catalog')}
+              className={`glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20 ${
+                view === 'catalog' ? 'border-[#d4af37] bg-[#d4af37]/25 text-[#fff8e1]' : ''
+              }`}
+            >
+              Каталог
+            </button>
+          )}
 
-              <button
-                onClick={() => setIsCartOpen(true)}
-                className="glass-pill relative flex items-center space-x-1 rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20"
-              >
-                <ShoppingBag className="h-3.5 w-3.5 text-[#e8cb7a]" />
-                <span>Корзина</span>
-                {cartCount > 0 && (
-                  <span className="ml-0.5 rounded-full bg-[#d4af37] px-1.5 py-0.5 text-[10px] font-bold text-[#06150f]">
-                    {cartCount}
-                  </span>
-                )}
-              </button>
-            </>
+          {/* Корзина только у клиента и гостя */}
+          {canUseCart && (
+            <button
+              onClick={() => setIsCartOpen(true)}
+              className="glass-pill relative flex items-center space-x-1 rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20"
+            >
+              <ShoppingBag className="h-3.5 w-3.5 text-[#e8cb7a]" />
+              <span>Корзина</span>
+              {cartCount > 0 && (
+                <span className="ml-0.5 rounded-full bg-[#d4af37] px-1.5 py-0.5 text-[10px] font-bold text-[#06150f]">
+                  {cartCount}
+                </span>
+              )}
+            </button>
           )}
 
           {user ? (
@@ -785,7 +791,12 @@ function FlaxAppContent() {
         )}
 
         {view === 'catalog' && !isAdmin && (
-          <CatalogView catalog={catalog} stocksMap={stocksMap} onAddToCart={addToCart} />
+          <CatalogView
+            catalog={catalog}
+            stocksMap={stocksMap}
+            canAddToCart={canUseCart}
+            onAddToCart={addToCart}
+          />
         )}
 
         {view === 'quiz' && (
@@ -805,6 +816,7 @@ function FlaxAppContent() {
             selectedTier={selectedTier}
             onSelectTier={setSelectedTier}
             onOpenDelivery={openProtocolDelivery}
+            showCartButton={canUseCart}
             onAddSetToCart={() => addProtocolToCart(analysis.products)}
             onRetake={() => {
               setQuizStep(0);
@@ -876,7 +888,7 @@ function FlaxAppContent() {
         )}
       </main>
 
-      {!isAdmin && isCartOpen && (
+      {canUseCart && isCartOpen && (
         <CartModal
           cart={cart}
           total={cartTotal}
@@ -996,7 +1008,7 @@ function HomeView({ onStartQuiz, onOpenCatalog }) {
 }
 
 /* --- КАТАЛОГ ТОВАРОВ (С НАЛИЧИЕМ И СКЛАДАМИ ДЛЯ КЛИЕНТА) --- */
-function CatalogView({ catalog, stocksMap, onAddToCart }) {
+function CatalogView({ catalog, stocksMap, canAddToCart, onAddToCart }) {
   const [stepFilter, setStepFilter] = useState('all');
   const [tierFilter, setTierFilter] = useState('all');
 
@@ -1095,14 +1107,16 @@ function CatalogView({ catalog, stocksMap, onAddToCart }) {
 
                 <div className="mt-4 flex items-center justify-between border-t border-[#d4af37]/15 pt-3">
                   <span className="text-lg font-bold text-[#e8cb7a]">{Number(p.price || 0).toLocaleString()} ₽</span>
-                  <button
-                    onClick={() => onAddToCart(p)}
-                    disabled={hasStockDoc && totalQty <= 0}
-                    className="btn-gold flex items-center space-x-1 rounded-full px-4 py-2 text-xs disabled:opacity-40"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>{hasStockDoc && totalQty <= 0 ? 'Нет' : 'В корзину'}</span>
-                  </button>
+                  {canAddToCart && (
+                    <button
+                      onClick={() => onAddToCart(p)}
+                      disabled={hasStockDoc && totalQty <= 0}
+                      className="btn-gold flex items-center space-x-1 rounded-full px-4 py-2 text-xs disabled:opacity-40"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>{hasStockDoc && totalQty <= 0 ? 'Нет' : 'В корзину'}</span>
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -1230,7 +1244,7 @@ function QuizView({ step, total, question, selectedVal, onSelect, onPrev }) {
 }
 
 /* --- 3. РЕЗУЛЬТАТЫ --- */
-function ResultsView({ analysis, selectedTier, onSelectTier, onOpenDelivery, onAddSetToCart, onRetake }) {
+function ResultsView({ analysis, selectedTier, onSelectTier, onOpenDelivery, showCartButton, onAddSetToCart, onRetake }) {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <div className="glass-card space-y-4 rounded-3xl p-6 text-center sm:p-8">
@@ -1302,9 +1316,11 @@ function ResultsView({ analysis, selectedTier, onSelectTier, onOpenDelivery, onA
         <button onClick={onOpenDelivery} className="btn-gold flex-1 rounded-full py-3.5 text-center text-sm font-semibold sm:text-base">
           Оформить заказ • {analysis.totalSum.toLocaleString()} ₽
         </button>
-        <button onClick={onAddSetToCart} className="glass-pill rounded-full px-6 py-3.5 text-sm text-[#e8cb7a] hover:bg-[#d4af37]/20">
-          Набор в корзину
-        </button>
+        {showCartButton && (
+          <button onClick={onAddSetToCart} className="glass-pill rounded-full px-6 py-3.5 text-sm text-[#e8cb7a] hover:bg-[#d4af37]/20">
+            Набор в корзину
+          </button>
+        )}
         <button onClick={onRetake} className="glass-pill rounded-full px-6 py-3.5 text-sm text-[#e8cb7a] hover:bg-[#d4af37]/20">
           Пройти тест заново
         </button>
