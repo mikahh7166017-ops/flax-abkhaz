@@ -40,8 +40,10 @@ import {
   ShoppingBag,
   Plus,
   Minus,
-  Edit3,
   Image as ImageIcon,
+  Upload,
+  MapPin,
+  Check,
 } from 'lucide-react';
 
 /* --- ПРАЗДНИЧНЫЕ СТИЛИ (ХВОЯ + ЗОЛОТО + СТЕКЛО) --- */
@@ -130,7 +132,57 @@ const SnowLayer = () => {
   );
 };
 
-/* --- БАЗОВЫЙ КАТАЛОГ (ПУБЛИЧНЫЕ ДАННЫЕ + СЕГМЕНТ И ШАГ УХОДА) --- */
+/* --- СЖАТИЕ ФОТО ИЗ ПАМЯТИ ТЕЛЕФОНА ДЛЯ FIRESTORE --- */
+function compressImageFileToDataUrl(file, maxSide = 720, quality = 0.72) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Не удалось прочитать файл'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Не удалось загрузить изображение'));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxSide || height > maxSide) {
+          if (width >= height) {
+            height = Math.round((height * maxSide) / width);
+            width = maxSide;
+          } else {
+            width = Math.round((width * maxSide) / height);
+            height = maxSide;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        resolve(dataUrl);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function getStockByCity(stocksMap, productId) {
+  const st = stocksMap?.[productId] || INITIAL_STOCKS[productId] || { gagra: 0, gudauta: 0, sukhum: 0 };
+  return {
+    gagra: Math.max(0, Number(st.gagra) || 0),
+    gudauta: Math.max(0, Number(st.gudauta) || 0),
+    sukhum: Math.max(0, Number(st.sukhum) || 0),
+  };
+}
+
+function formatWarehouseLabel(st) {
+  const parts = [];
+  if (st.gagra > 0) parts.push(`Гагра (${st.gagra} шт.)`);
+  if (st.gudauta > 0) parts.push(`Гудаута (${st.gudauta} шт.)`);
+  if (st.sukhum > 0) parts.push(`Сухум (${st.sukhum} шт.)`);
+  return parts.length > 0 ? parts.join(' • ') : 'Нет в наличии на складах';
+}
+
+/* --- БАЗОВЫЙ КАТАЛОГ --- */
 const PRICE_TIERS = [
   { id: 'budget', label: 'Бюджетный', short: 'Базовый' },
   { id: 'mid', label: 'Средний', short: 'Оптимальный' },
@@ -143,6 +195,13 @@ const STEP_LABELS = {
   serum: 'Сыворотка',
   cream: 'Крем',
   spf: 'SPF',
+};
+
+const STATUS_LABELS = {
+  pending: 'Ожидает одобрения',
+  approved: 'Одобрен в доставку',
+  completed: 'Доставлен',
+  rejected: 'Не подошло / Отказ',
 };
 
 const INITIAL_CATALOG = [
@@ -418,7 +477,6 @@ function FlaxAppContent() {
     [cart]
   );
 
-  // Публичный каталог препаратов (виден всем)
   useEffect(() => {
     const unsub = onSnapshot(
       collection(db, 'products'),
@@ -431,14 +489,11 @@ function FlaxAppContent() {
         snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
         setCatalog(list);
       },
-      (err) => {
-        console.error('Products read error:', err);
-      }
+      (err) => console.error('Products read error:', err)
     );
     return () => unsub();
   }, []);
 
-  // Закрытые остатки и склады (только косметолог и админ/курьер)
   useEffect(() => {
     if (!authReady || !canSeeStocks) {
       setStocksMap({});
@@ -453,9 +508,7 @@ function FlaxAppContent() {
         });
         setStocksMap(map);
       },
-      (err) => {
-        console.error('Stocks read error:', err);
-      }
+      (err) => console.error('Stocks read error:', err)
     );
     return () => unsub();
   }, [authReady, canSeeStocks]);
@@ -501,6 +554,9 @@ function FlaxAppContent() {
     if (view === 'client' && (isAdmin || isCosmetologist)) {
       setView(isAdmin ? 'courier' : 'cosmetologist');
     }
+    if (isAdmin && (view === 'catalog' || view === 'home')) {
+      setView('courier');
+    }
   }, [authReady, user, view, isAdmin, isCosmetologist]);
 
   useEffect(() => {
@@ -531,10 +587,7 @@ function FlaxAppContent() {
         snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
         setOrdersByUid(list);
       },
-      (err) => {
-        console.error('Orders by uid error:', err);
-        notify(`Ошибка чтения заказов: ${err.code || err.message}`);
-      }
+      (err) => notify(`Ошибка чтения заказов: ${err.code || err.message}`)
     );
 
     const unsubEmail = userEmail
@@ -545,9 +598,7 @@ function FlaxAppContent() {
             snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
             setOrdersByEmail(list);
           },
-          (err) => {
-            console.error('Orders by email error:', err);
-          }
+          () => {}
         )
       : () => {};
 
@@ -590,19 +641,14 @@ function FlaxAppContent() {
 
   const openCartDelivery = () => {
     if (cart.length === 0) return;
-    const expandedItems = [];
-    cart.forEach((item) => {
-      const qty = Math.max(1, Number(item.qty) || 1);
-      for (let i = 0; i < qty; i += 1) {
-        expandedItems.push({
-          id: item.id,
-          name: item.name,
-          price: Number(item.price) || 0,
-          step: item.step || 'catalog',
-          tier: item.tier || 'mid',
-        });
-      }
-    });
+    const expandedItems = cart.map((item) => ({
+      id: item.id,
+      name: item.name,
+      price: Number(item.price) || 0,
+      qty: Math.max(1, Number(item.qty) || 1),
+      step: item.step || 'catalog',
+      tier: item.tier || 'mid',
+    }));
     setIsCartOpen(false);
     setCheckoutPayload({
       source: 'cart',
@@ -641,34 +687,39 @@ function FlaxAppContent() {
 
       <header className="relative z-20 mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4">
         <div
-          onClick={() => setView('home')}
+          onClick={() => setView(isAdmin ? 'courier' : 'home')}
           className="cursor-pointer text-xl font-bold tracking-widest text-[#e8cb7a] transition-opacity hover:opacity-90 sm:text-2xl"
         >
           FLAX ABKHAZ <span className="text-xs font-normal text-[#d4af37]/70">2027</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
-          <button
-            onClick={() => setView('catalog')}
-            className={`glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20 ${
-              view === 'catalog' ? 'border-[#d4af37] bg-[#d4af37]/25 text-[#fff8e1]' : ''
-            }`}
-          >
-            Каталог
-          </button>
+          {/* У курьера/админа убраны каталог и корзина */}
+          {!isAdmin && (
+            <>
+              <button
+                onClick={() => setView('catalog')}
+                className={`glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20 ${
+                  view === 'catalog' ? 'border-[#d4af37] bg-[#d4af37]/25 text-[#fff8e1]' : ''
+                }`}
+              >
+                Каталог
+              </button>
 
-          <button
-            onClick={() => setIsCartOpen(true)}
-            className="glass-pill relative flex items-center space-x-1 rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20"
-          >
-            <ShoppingBag className="h-3.5 w-3.5 text-[#e8cb7a]" />
-            <span>Корзина</span>
-            {cartCount > 0 && (
-              <span className="ml-0.5 rounded-full bg-[#d4af37] px-1.5 py-0.5 text-[10px] font-bold text-[#06150f]">
-                {cartCount}
-              </span>
-            )}
-          </button>
+              <button
+                onClick={() => setIsCartOpen(true)}
+                className="glass-pill relative flex items-center space-x-1 rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20"
+              >
+                <ShoppingBag className="h-3.5 w-3.5 text-[#e8cb7a]" />
+                <span>Корзина</span>
+                {cartCount > 0 && (
+                  <span className="ml-0.5 rounded-full bg-[#d4af37] px-1.5 py-0.5 text-[10px] font-bold text-[#06150f]">
+                    {cartCount}
+                  </span>
+                )}
+              </button>
+            </>
+          )}
 
           {user ? (
             <>
@@ -696,7 +747,7 @@ function FlaxAppContent() {
               )}
               {isAdmin && (
                 <button onClick={() => setView('courier')} className="glass-pill rounded-full px-3 py-1.5 hover:bg-[#d4af37]/20">
-                  Курьер / Админ
+                  Заказы курьера
                 </button>
               )}
               <button onClick={() => signOut(auth)} className="rounded-full p-1.5 text-red-300 hover:bg-red-950/40" title="Выход">
@@ -722,7 +773,7 @@ function FlaxAppContent() {
       )}
 
       <main className="relative z-20 mx-auto max-w-5xl px-4 py-8">
-        {view === 'home' && (
+        {view === 'home' && !isAdmin && (
           <HomeView
             onStartQuiz={() => {
               setQuizStep(0);
@@ -733,8 +784,8 @@ function FlaxAppContent() {
           />
         )}
 
-        {view === 'catalog' && (
-          <CatalogView catalog={catalog} onAddToCart={addToCart} />
+        {view === 'catalog' && !isAdmin && (
+          <CatalogView catalog={catalog} stocksMap={stocksMap} onAddToCart={addToCart} />
         )}
 
         {view === 'quiz' && (
@@ -819,14 +870,13 @@ function FlaxAppContent() {
         {view === 'courier' && isAdmin && (
           <CourierAdminView
             orders={orders}
-            catalog={catalog}
             stocksMap={stocksMap}
             notify={notify}
           />
         )}
       </main>
 
-      {isCartOpen && (
+      {!isAdmin && isCartOpen && (
         <CartModal
           cart={cart}
           total={cartTotal}
@@ -945,8 +995,8 @@ function HomeView({ onStartQuiz, onOpenCatalog }) {
   );
 }
 
-/* --- КАТАЛОГ ТОВАРОВ --- */
-function CatalogView({ catalog, onAddToCart }) {
+/* --- КАТАЛОГ ТОВАРОВ (С НАЛИЧИЕМ И СКЛАДАМИ ДЛЯ КЛИЕНТА) --- */
+function CatalogView({ catalog, stocksMap, onAddToCart }) {
   const [stepFilter, setStepFilter] = useState('all');
   const [tierFilter, setTierFilter] = useState('all');
 
@@ -965,7 +1015,7 @@ function CatalogView({ catalog, onAddToCart }) {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <h2 className="text-2xl font-bold text-[#e8cb7a]">Каталог косметики Flax 2027</h2>
-            <p className="text-xs text-gray-300">Отдельные средства и уходовые позиции с доставкой по пятницам</p>
+            <p className="text-xs text-gray-300">Наличие и склады обновляются косметологом • Доставка по пятницам</p>
           </div>
           <div className="flex flex-wrap gap-2 text-xs">
             <button onClick={() => setTierFilter('all')} className={`rounded-xl px-3 py-1.5 ${tierFilter === 'all' ? 'bg-[#d4af37] font-semibold text-[#06150f]' : 'glass-pill text-gray-200'}`}>Все</button>
@@ -1001,43 +1051,62 @@ function CatalogView({ catalog, onAddToCart }) {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((p) => (
-            <div key={p.id} className="glass-card flex flex-col justify-between rounded-3xl p-4">
-              <div>
-                <div className="relative mb-4 flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-[#d4af37]/20 bg-[#04100b]">
-                  {p.photoUrl ? (
-                    <img src={p.photoUrl} alt={p.name} className="h-full w-full object-cover" />
-                  ) : (
-                    <div className="flex flex-col items-center text-[#d4af37]/40">
-                      <ImageIcon className="mb-1 h-8 w-8" />
-                      <span className="text-[10px]">Фото скоро появится</span>
-                    </div>
-                  )}
-                  <span className="absolute left-2.5 top-2.5 rounded-full border border-[#d4af37]/40 bg-[#06150f]/80 px-2.5 py-0.5 text-[10px] uppercase tracking-wider text-[#e8cb7a]">
-                    {PRICE_TIERS.find((t) => t.id === p.tier)?.label || p.tier}
-                  </span>
-                </div>
-                <div className="text-[10px] uppercase tracking-wider text-[#d4af37]/80">
-                  {STEP_LABELS[p.step] || p.step}
-                </div>
-                <h3 className="mt-1 text-sm font-bold text-[#f5efe0]">{p.name}</h3>
-                {p.description && (
-                  <p className="mt-1.5 text-xs leading-relaxed text-gray-300">{p.description}</p>
-                )}
-              </div>
+          {items.map((p) => {
+            const st = getStockByCity(stocksMap, p.id);
+            const totalQty = st.gagra + st.gudauta + st.sukhum;
+            const hasStockDoc = Boolean(stocksMap?.[p.id]);
+            const qtyText = hasStockDoc
+              ? `В наличии: ${totalQty} шт.`
+              : `Базовое наличие: ${totalQty} шт.`;
 
-              <div className="mt-4 flex items-center justify-between border-t border-[#d4af37]/15 pt-3">
-                <span className="text-lg font-bold text-[#e8cb7a]">{Number(p.price || 0).toLocaleString()} ₽</span>
-                <button
-                  onClick={() => onAddToCart(p)}
-                  className="btn-gold flex items-center space-x-1 rounded-full px-4 py-2 text-xs"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>В корзину</span>
-                </button>
+            return (
+              <div key={p.id} className="glass-card flex flex-col justify-between rounded-3xl p-4">
+                <div>
+                  <div className="relative mb-4 flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-[#d4af37]/20 bg-[#04100b]">
+                    {p.photoUrl ? (
+                      <img src={p.photoUrl} alt={p.name} className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="flex flex-col items-center text-[#d4af37]/40">
+                        <ImageIcon className="mb-1 h-8 w-8" />
+                        <span className="text-[10px]">Фото скоро появится</span>
+                      </div>
+                    )}
+                    <span className="absolute left-2.5 top-2.5 rounded-full border border-[#d4af37]/40 bg-[#06150f]/80 px-2.5 py-0.5 text-[10px] uppercase tracking-wider text-[#e8cb7a]">
+                      {PRICE_TIERS.find((t) => t.id === p.tier)?.label || p.tier}
+                    </span>
+                  </div>
+                  <div className="text-[10px] uppercase tracking-wider text-[#d4af37]/80">
+                    {STEP_LABELS[p.step] || p.step}
+                  </div>
+                  <h3 className="mt-1 text-sm font-bold text-[#f5efe0]">{p.name}</h3>
+                  {p.description && (
+                    <p className="mt-1.5 text-xs leading-relaxed text-gray-300">{p.description}</p>
+                  )}
+                  <div className="mt-2.5 rounded-xl border border-[#d4af37]/15 bg-[#04100b]/60 px-2.5 py-1.5 text-[11px]">
+                    <div className={totalQty > 0 ? 'font-semibold text-emerald-300' : 'text-red-300'}>
+                      {qtyText}
+                    </div>
+                    <div className="flex items-start gap-1 text-gray-300">
+                      <MapPin className="mt-0.5 h-3 w-3 flex-shrink-0 text-[#e8cb7a]" />
+                      <span>Склад: {formatWarehouseLabel(st)}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between border-t border-[#d4af37]/15 pt-3">
+                  <span className="text-lg font-bold text-[#e8cb7a]">{Number(p.price || 0).toLocaleString()} ₽</span>
+                  <button
+                    onClick={() => onAddToCart(p)}
+                    disabled={hasStockDoc && totalQty <= 0}
+                    className="btn-gold flex items-center space-x-1 rounded-full px-4 py-2 text-xs disabled:opacity-40"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>{hasStockDoc && totalQty <= 0 ? 'Нет' : 'В корзину'}</span>
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
@@ -1160,7 +1229,7 @@ function QuizView({ step, total, question, selectedVal, onSelect, onPrev }) {
   );
 }
 
-/* --- 3. РЕЗУЛЬТАТЫ + ВЫБОР ЦЕНОВОГО СЕГМЕНТА --- */
+/* --- 3. РЕЗУЛЬТАТЫ --- */
 function ResultsView({ analysis, selectedTier, onSelectTier, onOpenDelivery, onAddSetToCart, onRetake }) {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
@@ -1364,6 +1433,7 @@ function DeliveryModal({ payload, user, userProfile, onProfileSaved, onClose, on
         id: p.id,
         name: p.name,
         price: Number(p.price) || 0,
+        qty: Math.max(1, Number(p.qty) || 1),
         step: p.step || '',
         tier: p.tier || 'mid',
       })),
@@ -1602,16 +1672,19 @@ function ClientCabinetView({ user, orders, onReorder, onOpenChat }) {
               return (
                 <div key={o.id} className="flex flex-col justify-between gap-3 rounded-2xl border border-[#d4af37]/20 bg-[#06150f]/60 p-4 sm:flex-row sm:items-center">
                   <div className="space-y-1">
-                    <div className="flex items-center space-x-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-bold text-[#e8cb7a]">{o.set}</span>
                       <span className="text-xs text-gray-400">({o.orderId})</span>
+                      <span className="rounded-full border border-[#d4af37]/30 bg-[#d4af37]/10 px-2 py-0.5 text-[10px] text-[#e8cb7a]">
+                        {STATUS_LABELS[o.status] || o.status}
+                      </span>
                     </div>
                     <div className="text-xs text-gray-300">
                       {o.city?.toUpperCase()} • {o.fridaySlot} • {Number(o.totalSum || 0).toLocaleString()} ₽
                     </div>
                     {Array.isArray(o.items) && o.items.length > 0 && (
                       <div className="text-[11px] text-gray-400">
-                        Состав: {o.items.map((i) => `${i.name} (${i.price} ₽)`).join(', ')}
+                        Состав: {o.items.map((i) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''} (${i.price} ₽)`).join(', ')}
                       </div>
                     )}
                     {o.cosmetologistComment && (
@@ -1638,15 +1711,17 @@ function ClientCabinetView({ user, orders, onReorder, onOpenChat }) {
   );
 }
 
-/* --- 7. ПАНЕЛЬ КОСМЕТОЛОГА (CRUD КАТАЛОГА, ФОТО, ОПИСАНИЕ, ЦЕНЫ И СКЛАДЫ) --- */
-const EMPTY_PRODUCT_FORM = {
-  id: '',
+/* --- 7. ПАНЕЛЬ КОСМЕТОЛОГА (ИНЛАЙН-РЕДАКТИРОВАНИЕ + ФОТО ИЗ ПАМЯТИ ТЕЛЕФОНА + СКЛАДЫ) --- */
+const EMPTY_NEW_PRODUCT = {
   name: '',
   price: '',
   step: 'cream',
   tier: 'mid',
   description: '',
   photoUrl: '',
+  gagra: 5,
+  gudauta: 5,
+  sukhum: 5,
   visible: true,
 };
 
@@ -1656,8 +1731,9 @@ function CosmetologistView({ orders, catalog, stocksMap, onOpenChat, notify }) {
   const [savingId, setSavingId] = useState('');
   const [seeding, setSeeding] = useState(false);
 
-  const [formProd, setFormProd] = useState(null);
-  const [formSaving, setFormSaving] = useState(false);
+  const [newFormOpen, setNewFormOpen] = useState(false);
+  const [newProd, setNewProd] = useState(EMPTY_NEW_PRODUCT);
+  const [newSaving, setNewSaving] = useState(false);
 
   const filteredOrders = useMemo(() => {
     let list = [...orders];
@@ -1668,20 +1744,35 @@ function CosmetologistView({ orders, catalog, stocksMap, onOpenChat, notify }) {
 
   const getDraft = (p) => {
     const existing = drafts[p.id];
-    const st = stocksMap[p.id] || INITIAL_STOCKS[p.id] || { gagra: 0, gudauta: 0, sukhum: 0 };
+    const st = getStockByCity(stocksMap, p.id);
     return {
       name: existing?.name ?? p.name,
       price: existing?.price ?? p.price,
+      step: existing?.step ?? p.step ?? 'cream',
       tier: existing?.tier ?? p.tier ?? 'mid',
+      description: existing?.description ?? p.description ?? '',
+      photoUrl: existing?.photoUrl ?? p.photoUrl ?? '',
       visible: existing?.visible ?? (p.visible !== false),
-      gagra: existing?.gagra ?? st.gagra ?? 0,
-      gudauta: existing?.gudauta ?? st.gudauta ?? 0,
-      sukhum: existing?.sukhum ?? st.sukhum ?? 0,
+      gagra: existing?.gagra ?? st.gagra,
+      gudauta: existing?.gudauta ?? st.gudauta,
+      sukhum: existing?.sukhum ?? st.sukhum,
     };
   };
 
   const patchDraft = (id, p, patch) => {
     setDrafts((prev) => ({ ...prev, [id]: { ...getDraft(p), ...patch } }));
+  };
+
+  const handlePhotoFile = async (e, onDone) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file);
+      onDone(dataUrl);
+      notify('Фото сжато и готово к сохранению');
+    } catch (err) {
+      notify(err.message || 'Ошибка загрузки фото');
+    }
   };
 
   const handleSeedCatalog = async () => {
@@ -1696,60 +1787,44 @@ function CosmetologistView({ orders, catalog, stocksMap, onOpenChat, notify }) {
         });
       });
       await batch.commit();
-      notify('Каталог и склады инициализированы в Firestore');
+      notify('Каталог и склады синхронизированы');
     } catch (e) {
-      notify(`Ошибка инициализации: ${e.code || e.message}`);
+      notify(`Ошибка синхронизации: ${e.code || e.message}`);
     } finally {
       setSeeding(false);
     }
   };
 
-  const openEditModal = (p) => {
-    setFormProd({
-      id: p.id,
-      name: p.name || '',
-      price: p.price ?? '',
-      step: p.step || 'cream',
-      tier: p.tier || 'mid',
-      description: p.description || '',
-      photoUrl: p.photoUrl || '',
-      visible: p.visible !== false,
-    });
-  };
-
-  const handleCreateOrUpdateProduct = async (e) => {
+  const handleCreateProduct = async (e) => {
     e.preventDefault();
-    if (!formProd?.name.trim()) return;
-    setFormSaving(true);
-    const isNew = !formProd.id;
-    const prodId = formProd.id || `prod_custom_${Date.now()}`;
-
+    if (!newProd.name.trim()) return;
+    setNewSaving(true);
+    const prodId = `prod_custom_${Date.now()}`;
     const data = {
       id: prodId,
-      name: formProd.name.trim(),
-      price: Math.max(0, Number(formProd.price) || 0),
-      step: formProd.step || 'cream',
-      tier: formProd.tier || 'mid',
-      description: (formProd.description || '').trim(),
-      photoUrl: (formProd.photoUrl || '').trim(),
-      visible: formProd.visible !== false,
+      name: newProd.name.trim(),
+      price: Math.max(0, Number(newProd.price) || 0),
+      step: newProd.step || 'cream',
+      tier: newProd.tier || 'mid',
+      description: (newProd.description || '').trim(),
+      photoUrl: (newProd.photoUrl || '').trim(),
+      visible: newProd.visible !== false,
     };
-
+    const stocks = {
+      gagra: Math.max(0, Number(newProd.gagra) || 0),
+      gudauta: Math.max(0, Number(newProd.gudauta) || 0),
+      sukhum: Math.max(0, Number(newProd.sukhum) || 0),
+    };
     try {
       await setDoc(doc(db, 'products', prodId), data, { merge: true });
-      if (isNew) {
-        await setDoc(
-          doc(db, 'product_stocks', prodId),
-          { stocks: { gagra: 0, gudauta: 0, sukhum: 0 }, updatedAt: new Date().toISOString() },
-          { merge: true }
-        );
-      }
-      setFormProd(null);
-      notify(isNew ? 'Товар добавлен в каталог' : 'Товар обновлён');
+      await setDoc(doc(db, 'product_stocks', prodId), { stocks, updatedAt: new Date().toISOString() }, { merge: true });
+      setNewProd(EMPTY_NEW_PRODUCT);
+      setNewFormOpen(false);
+      notify('Новый товар добавлен в каталог');
     } catch (err) {
-      notify(`Ошибка сохранения товара: ${err.code || err.message}`);
+      notify(`Ошибка добавления: ${err.code || err.message}`);
     } finally {
-      setFormSaving(false);
+      setNewSaving(false);
     }
   };
 
@@ -1775,7 +1850,10 @@ function CosmetologistView({ orders, catalog, stocksMap, onOpenChat, notify }) {
         {
           name: String(d.name).trim() || p.name,
           price: Math.max(0, Number(d.price) || 0),
+          step: d.step,
           tier: d.tier,
+          description: String(d.description || '').trim(),
+          photoUrl: String(d.photoUrl || '').trim(),
           visible: Boolean(d.visible),
         },
         { merge: true }
@@ -1816,15 +1894,15 @@ function CosmetologistView({ orders, catalog, stocksMap, onOpenChat, notify }) {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h2 className="text-xl font-bold text-[#e8cb7a]">Экспертная панель косметолога</h2>
-          <p className="text-xs text-gray-300">Каталог, фото, описания и цены • Закрытые склады (только косметолог и курьер)</p>
+          <p className="text-xs text-gray-300">Редактирование прямо в каталоге, фото с телефона и остатки по складам</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => setFormProd({ ...EMPTY_PRODUCT_FORM })}
+            onClick={() => setNewFormOpen((v) => !v)}
             className="btn-gold flex items-center space-x-1 rounded-xl px-3.5 py-1.5 text-xs"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>Добавить товар</span>
+            <span>{newFormOpen ? 'Скрыть форму' : 'Добавить товар'}</span>
           </button>
           <button onClick={handleSeedCatalog} disabled={seeding} className="glass-pill flex items-center space-x-1 rounded-xl px-3 py-1.5 text-xs text-[#e8cb7a]">
             <Package className="h-3.5 w-3.5" />
@@ -1839,85 +1917,49 @@ function CosmetologistView({ orders, catalog, stocksMap, onOpenChat, notify }) {
         </div>
       </div>
 
-      {formProd && (
-        <form onSubmit={handleCreateOrUpdateProduct} className="glass-card space-y-3 rounded-3xl border-[#d4af37]/60 p-6 text-xs">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold text-[#e8cb7a]">
-              {formProd.id ? 'Редактирование товара' : 'Новый товар в каталоге'}
-            </h3>
-            <button type="button" onClick={() => setFormProd(null)} className="text-gray-400 hover:text-white">
-              <X className="h-5 w-5" />
-            </button>
-          </div>
+      {newFormOpen && (
+        <form onSubmit={handleCreateProduct} className="glass-card space-y-3 rounded-3xl border-[#d4af37]/60 p-6 text-xs">
+          <h3 className="text-base font-bold text-[#e8cb7a]">Новый товар в каталоге</h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <input
-              type="text"
-              required
-              value={formProd.name}
-              onChange={(e) => setFormProd({ ...formProd, name: e.target.value })}
-              placeholder="Название товара"
-              className="glass-input rounded-xl px-3.5 py-2.5"
-            />
-            <input
-              type="number"
-              required
-              min={0}
-              value={formProd.price}
-              onChange={(e) => setFormProd({ ...formProd, price: e.target.value })}
-              placeholder="Цена (₽)"
-              className="glass-input rounded-xl px-3.5 py-2.5"
-            />
-            <select
-              value={formProd.step}
-              onChange={(e) => setFormProd({ ...formProd, step: e.target.value })}
-              className="glass-input rounded-xl bg-[#06150f] px-3.5 py-2.5"
-            >
-              {STEPS_ORDER.map((s) => (
-                <option key={s} value={s}>{STEP_LABELS[s]}</option>
-              ))}
+            <input type="text" required value={newProd.name} onChange={(e) => setNewProd({ ...newProd, name: e.target.value })} placeholder="Название товара" className="glass-input rounded-xl px-3.5 py-2.5" />
+            <input type="number" required min={0} value={newProd.price} onChange={(e) => setNewProd({ ...newProd, price: e.target.value })} placeholder="Цена (₽)" className="glass-input rounded-xl px-3.5 py-2.5" />
+            <select value={newProd.step} onChange={(e) => setNewProd({ ...newProd, step: e.target.value })} className="glass-input rounded-xl bg-[#06150f] px-3.5 py-2.5">
+              {STEPS_ORDER.map((s) => <option key={s} value={s}>{STEP_LABELS[s]}</option>)}
             </select>
-            <select
-              value={formProd.tier}
-              onChange={(e) => setFormProd({ ...formProd, tier: e.target.value })}
-              className="glass-input rounded-xl bg-[#06150f] px-3.5 py-2.5"
-            >
+            <select value={newProd.tier} onChange={(e) => setNewProd({ ...newProd, tier: e.target.value })} className="glass-input rounded-xl bg-[#06150f] px-3.5 py-2.5">
               <option value="budget">Бюджетный</option>
               <option value="mid">Средний</option>
               <option value="premium">Дорогой (Royal)</option>
             </select>
           </div>
-          <input
-            type="url"
-            value={formProd.photoUrl}
-            onChange={(e) => setFormProd({ ...formProd, photoUrl: e.target.value })}
-            placeholder="Ссылка на фото (https://...)"
-            className="glass-input w-full rounded-xl px-3.5 py-2.5"
-          />
-          <textarea
-            rows={3}
-            value={formProd.description}
-            onChange={(e) => setFormProd({ ...formProd, description: e.target.value })}
-            placeholder="Описание товара, текстура, показания..."
-            className="glass-input w-full rounded-xl px-3.5 py-2.5"
-          />
-          <div className="flex items-center justify-between pt-1">
-            <label className="flex cursor-pointer items-center space-x-2 text-gray-300">
-              <input
-                type="checkbox"
-                checked={formProd.visible !== false}
-                onChange={(e) => setFormProd({ ...formProd, visible: e.target.checked })}
-                className="rounded border-[#d4af37] text-[#d4af37]"
-              />
-              <span>Показывать в каталоге клиентам</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="glass-pill flex cursor-pointer items-center space-x-2 rounded-xl px-4 py-2.5 text-[#e8cb7a] hover:bg-[#d4af37]/20">
+              <Upload className="h-4 w-4" />
+              <span>Фото из памяти телефона</span>
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => handlePhotoFile(e, (url) => setNewProd({ ...newProd, photoUrl: url }))} />
             </label>
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setFormProd(null)} className="glass-pill rounded-xl px-4 py-2 text-gray-300">
-                Отмена
-              </button>
-              <button type="submit" disabled={formSaving} className="btn-gold rounded-xl px-5 py-2">
-                {formSaving ? 'Сохранение...' : 'Сохранить товар'}
-              </button>
-            </div>
+            {newProd.photoUrl && (
+              <img src={newProd.photoUrl} alt="Превью" className="h-12 w-12 rounded-xl border border-[#d4af37]/40 object-cover" />
+            )}
+          </div>
+          <textarea rows={2} value={newProd.description} onChange={(e) => setNewProd({ ...newProd, description: e.target.value })} placeholder="Описание товара" className="glass-input w-full rounded-xl px-3.5 py-2.5" />
+          <div className="grid grid-cols-3 gap-2">
+            <label className="flex items-center justify-between rounded-xl border border-[#d4af37]/20 bg-black/30 px-3 py-1.5">
+              <span>Гагра:</span>
+              <input type="number" min={0} value={newProd.gagra} onChange={(e) => setNewProd({ ...newProd, gagra: e.target.value })} className="w-14 bg-transparent text-right font-bold text-[#e8cb7a]" />
+            </label>
+            <label className="flex items-center justify-between rounded-xl border border-[#d4af37]/20 bg-black/30 px-3 py-1.5">
+              <span>Гудаута:</span>
+              <input type="number" min={0} value={newProd.gudauta} onChange={(e) => setNewProd({ ...newProd, gudauta: e.target.value })} className="w-14 bg-transparent text-right font-bold text-[#e8cb7a]" />
+            </label>
+            <label className="flex items-center justify-between rounded-xl border border-[#d4af37]/20 bg-black/30 px-3 py-1.5">
+              <span>Сухум:</span>
+              <input type="number" min={0} value={newProd.sukhum} onChange={(e) => setNewProd({ ...newProd, sukhum: e.target.value })} className="w-14 bg-transparent text-right font-bold text-[#e8cb7a]" />
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" onClick={() => setNewFormOpen(false)} className="glass-pill rounded-xl px-4 py-2 text-gray-300">Отмена</button>
+            <button type="submit" disabled={newSaving} className="btn-gold rounded-xl px-5 py-2">{newSaving ? 'Сохранение...' : 'Сохранить товар'}</button>
           </div>
         </form>
       )}
@@ -1936,7 +1978,7 @@ function CosmetologistView({ orders, catalog, stocksMap, onOpenChat, notify }) {
                     <div className="text-xs text-gray-300">Набор: {o.set} • {Number(o.totalSum || 0).toLocaleString()} ₽ • {o.city?.toUpperCase()} • {o.fridaySlot}</div>
                   </div>
                   <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ${o.status === 'rejected' ? 'border border-red-700 bg-red-950 text-red-200' : 'border border-emerald-700 bg-emerald-950 text-emerald-200'}`}>
-                    {o.status === 'rejected' ? 'Не подошло / Отказ' : o.status}
+                    {STATUS_LABELS[o.status] || o.status}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
@@ -1955,75 +1997,101 @@ function CosmetologistView({ orders, catalog, stocksMap, onOpenChat, notify }) {
       </div>
 
       <div className="glass-card space-y-4 rounded-3xl p-6">
-        <h3 className="text-lg font-bold text-[#e8cb7a]">Каталог препаратов, цены и закрытые склады:</h3>
+        <h3 className="text-lg font-bold text-[#e8cb7a]">Каталог препаратов (редактирование прямо здесь):</h3>
         <div className="space-y-4">
           {catalog.map((p) => {
             const d = getDraft(p);
+            const totalQty = (Number(d.gagra) || 0) + (Number(d.gudauta) || 0) + (Number(d.sukhum) || 0);
             return (
               <div key={p.id} className="space-y-3 rounded-2xl border border-[#d4af37]/20 bg-[#06150f]/60 p-4 text-xs">
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-                  <input
-                    type="text"
-                    value={d.name}
-                    onChange={(e) => patchDraft(p.id, p, { name: e.target.value })}
-                    className="glass-input rounded-xl px-3 py-2 sm:col-span-5"
-                    placeholder="Название препарата"
-                  />
-                  <input
-                    type="number"
-                    min={0}
-                    value={d.price}
-                    onChange={(e) => patchDraft(p.id, p, { price: e.target.value })}
-                    className="glass-input rounded-xl px-3 py-2 sm:col-span-2"
-                    placeholder="Цена ₽"
-                  />
-                  <select
-                    value={d.tier}
-                    onChange={(e) => patchDraft(p.id, p, { tier: e.target.value })}
-                    className="glass-input rounded-xl bg-[#06150f] px-2.5 py-2 sm:col-span-2"
-                  >
-                    <option value="budget">Бюджетный</option>
-                    <option value="mid">Средний</option>
-                    <option value="premium">Дорогой</option>
-                  </select>
-                  <div className="flex items-center justify-end gap-1.5 sm:col-span-3">
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(p)}
-                      className="glass-pill rounded-xl p-2 text-[#e8cb7a]"
-                      title="Фото и описание"
-                    >
-                      <Edit3 className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => patchDraft(p.id, p, { visible: !d.visible })}
-                      className="glass-pill rounded-xl p-2 text-[#e8cb7a]"
-                      title={d.visible ? 'Виден клиентам' : 'Скрыт'}
-                    >
-                      {d.visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4 text-gray-400" />}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={savingId === p.id}
-                      onClick={() => handleSaveProduct(p)}
-                      className="btn-gold flex items-center space-x-1 rounded-xl px-2.5 py-2"
-                    >
-                      <Save className="h-3.5 w-3.5" />
-                      <span>{savingId === p.id ? '...' : 'Ок'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteProduct(p)}
-                      className="rounded-xl border border-red-700/40 bg-red-950/40 p-2 text-red-300 hover:bg-red-900/60"
-                      title="Удалить товар"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                  <div className="flex flex-col items-center gap-1.5">
+                    <div className="h-20 w-20 overflow-hidden rounded-xl border border-[#d4af37]/30 bg-[#04100b]">
+                      {d.photoUrl ? (
+                        <img src={d.photoUrl} alt={d.name} className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-[#d4af37]/40">
+                          <ImageIcon className="h-6 w-6" />
+                        </div>
+                      )}
+                    </div>
+                    <label className="glass-pill flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[10px] text-[#e8cb7a] hover:bg-[#d4af37]/20">
+                      <Upload className="h-3 w-3" />
+                      <span>Фото</span>
+                      <input type="file" accept="image/*" className="hidden" onChange={(e) => handlePhotoFile(e, (url) => patchDraft(p.id, p, { photoUrl: url }))} />
+                    </label>
+                  </div>
+
+                  <div className="flex-1 space-y-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                      <input
+                        type="text"
+                        value={d.name}
+                        onChange={(e) => patchDraft(p.id, p, { name: e.target.value })}
+                        className="glass-input rounded-xl px-3 py-2 sm:col-span-5"
+                        placeholder="Название препарата"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        value={d.price}
+                        onChange={(e) => patchDraft(p.id, p, { price: e.target.value })}
+                        className="glass-input rounded-xl px-3 py-2 sm:col-span-2"
+                        placeholder="Цена ₽"
+                      />
+                      <select
+                        value={d.tier}
+                        onChange={(e) => patchDraft(p.id, p, { tier: e.target.value })}
+                        className="glass-input rounded-xl bg-[#06150f] px-2.5 py-2 sm:col-span-2"
+                      >
+                        <option value="budget">Бюджетный</option>
+                        <option value="mid">Средний</option>
+                        <option value="premium">Дорогой</option>
+                      </select>
+                      <div className="flex items-center justify-end gap-1.5 sm:col-span-3">
+                        <button
+                          type="button"
+                          onClick={() => patchDraft(p.id, p, { visible: !d.visible })}
+                          className="glass-pill rounded-xl p-2 text-[#e8cb7a]"
+                          title={d.visible ? 'Виден клиентам' : 'Скрыт'}
+                        >
+                          {d.visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4 text-gray-400" />}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingId === p.id}
+                          onClick={() => handleSaveProduct(p)}
+                          className="btn-gold flex items-center space-x-1 rounded-xl px-2.5 py-2"
+                        >
+                          <Save className="h-3.5 w-3.5" />
+                          <span>{savingId === p.id ? '...' : 'Сохранить'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteProduct(p)}
+                          className="rounded-xl border border-red-700/40 bg-red-950/40 p-2 text-red-300 hover:bg-red-900/60"
+                          title="Удалить товар"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={d.description}
+                      onChange={(e) => patchDraft(p.id, p, { description: e.target.value })}
+                      className="glass-input w-full rounded-xl px-3 py-1.5 text-xs"
+                      placeholder="Описание товара (видно клиенту в каталоге)"
+                    />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 pt-1">
+                <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-4">
+                  <div className="flex items-center justify-between rounded-xl border border-[#d4af37]/25 bg-[#d4af37]/10 px-3 py-1.5 font-semibold text-[#e8cb7a]">
+                    <span>Всего шт.:</span>
+                    <span>{totalQty}</span>
+                  </div>
                   <label className="flex items-center justify-between rounded-xl border border-[#d4af37]/15 bg-black/30 px-3 py-1.5">
                     <span className="text-gray-300">Склад Гагра:</span>
                     <input type="number" min={0} value={d.gagra} onChange={(e) => patchDraft(p.id, p, { gagra: e.target.value })} className="w-14 bg-transparent text-right font-bold text-[#e8cb7a] focus:outline-none" />
@@ -2046,9 +2114,10 @@ function CosmetologistView({ orders, catalog, stocksMap, onOpenChat, notify }) {
   );
 }
 
-/* --- 8. ПАНЕЛЬ КУРЬЕРА И АДМИНИСТРАТОРА --- */
-function CourierAdminView({ orders, catalog, stocksMap, notify }) {
+/* --- 8. ПАНЕЛЬ КУРЬЕРА И АДМИНИСТРАТОРА (БЕЗ КАТАЛОГА И КОРЗИНЫ, ОДОБРЕНИЕ И МАРШРУТ) --- */
+function CourierAdminView({ orders, stocksMap, notify }) {
   const [slotFilter, setSlotFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
 
   const stats = useMemo(() => {
     const activeOrders = orders.filter((o) => o.status !== 'rejected');
@@ -2058,13 +2127,17 @@ function CourierAdminView({ orders, catalog, stocksMap, notify }) {
   }, [orders]);
 
   const cityGroups = useMemo(() => {
-    const filterList = slotFilter === 'all' ? orders : orders.filter((o) => o.fridaySlot === slotFilter);
+    const filterList = orders.filter((o) => {
+      if (slotFilter !== 'all' && o.fridaySlot !== slotFilter) return false;
+      if (statusFilter !== 'all' && o.status !== statusFilter) return false;
+      return true;
+    });
     return {
       gagra: filterList.filter((o) => o.city === 'gagra'),
       gudauta: filterList.filter((o) => o.city === 'gudauta'),
       sukhum: filterList.filter((o) => o.city === 'sukhum'),
     };
-  }, [orders, slotFilter]);
+  }, [orders, slotFilter, statusFilter]);
 
   const handleCopyAddress = (addr, phone) => {
     navigator.clipboard?.writeText(`${addr}, тел: ${phone}`);
@@ -2074,7 +2147,7 @@ function CourierAdminView({ orders, catalog, stocksMap, notify }) {
   const handleStatusChange = async (orderId, newStatus) => {
     try {
       await updateDoc(doc(db, 'orders', orderId), { status: newStatus });
-      notify('Статус доставки обновлён');
+      notify(newStatus === 'approved' ? 'Заказ одобрен в доставку' : 'Статус заказа обновлён');
     } catch (e) {
       notify(`Ошибка обновления: ${e.code || e.message}`);
     }
@@ -2108,27 +2181,24 @@ function CourierAdminView({ orders, catalog, stocksMap, notify }) {
         </div>
       </div>
 
-      <div className="glass-card rounded-3xl p-6">
-        <h3 className="mb-3 text-base font-bold text-[#e8cb7a]">Остатки по складам (доступно курьеру и косметологу)</h3>
-        <div className="divide-y divide-[#d4af37]/15 text-xs">
-          {catalog.map((p) => {
-            const st = stocksMap[p.id] || INITIAL_STOCKS[p.id] || { gagra: 0, gudauta: 0, sukhum: 0 };
-            return (
-              <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                <span className="font-medium text-[#f5efe0]">{p.name}</span>
-                <span className="text-[#d4af37]">
-                  Гагра: <strong>{st.gagra}</strong> • Гудаута: <strong>{st.gudauta}</strong> • Сухум: <strong>{st.sukhum}</strong>
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div className="flex items-center space-x-2 text-xs">
-          <span className="text-gray-300">Слот пятницы:</span>
-          <select value={slotFilter} onChange={(e) => setSlotFilter(e.target.value)} className="glass-input rounded-xl bg-[#06150f] px-2.5 py-1 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-gray-300">Статус:</span>
+          {[
+            { id: 'all', label: 'Все' },
+            { id: 'pending', label: 'Новые' },
+            { id: 'approved', label: 'Одобрены' },
+            { id: 'completed', label: 'Доставлены' },
+          ].map((s) => (
+            <button
+              key={s.id}
+              onClick={() => setStatusFilter(s.id)}
+              className={`rounded-xl px-3 py-1.5 ${statusFilter === s.id ? 'bg-[#d4af37] font-semibold text-[#06150f]' : 'glass-pill text-gray-300'}`}
+            >
+              {s.label}
+            </button>
+          ))}
+          <select value={slotFilter} onChange={(e) => setSlotFilter(e.target.value)} className="glass-input rounded-xl bg-[#06150f] px-2.5 py-1.5 text-xs">
             <option value="all">Все слоты</option>
             <option value="10:00 - 14:00">10:00 - 14:00</option>
             <option value="14:00 - 18:00">14:00 - 18:00</option>
@@ -2156,32 +2226,86 @@ function CourierAdminView({ orders, catalog, stocksMap, notify }) {
                 <p className="py-4 text-xs text-gray-400">Нет запланированных доставок</p>
               ) : (
                 <div className="divide-y divide-[#d4af37]/10 pt-2">
-                  {list.map((item) => (
-                    <div key={item.id} className="flex flex-col justify-between gap-3 py-3 text-xs sm:flex-row sm:items-center">
-                      <div className="space-y-1">
-                        <div className="flex items-center space-x-2">
-                          <span className="font-semibold text-[#f5efe0]">{item.name}</span>
-                          <span className="text-gray-400">• {item.phone}</span>
-                          {item.isWhatsAppSame && <span className="text-[10px] text-emerald-400">[WA]</span>}
+                  {list.map((item) => {
+                    const itemsList = Array.isArray(item.items) ? item.items : [];
+                    return (
+                      <div key={item.id} className="flex flex-col justify-between gap-3 py-4 text-xs lg:flex-row lg:items-center">
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-bold text-[#f5efe0]">{item.name}</span>
+                            <span className="text-gray-300">• {item.phone}</span>
+                            {item.isWhatsAppSame && <span className="text-[10px] text-emerald-400">[WA]</span>}
+                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              item.status === 'approved'
+                                ? 'border border-amber-400/50 bg-amber-950/60 text-amber-200'
+                                : item.status === 'completed'
+                                  ? 'border border-emerald-700 bg-emerald-950 text-emerald-200'
+                                  : item.status === 'rejected'
+                                    ? 'border border-red-700 bg-red-950 text-red-200'
+                                    : 'border border-[#d4af37]/40 bg-[#d4af37]/15 text-[#e8cb7a]'
+                            }`}>
+                              {STATUS_LABELS[item.status] || item.status}
+                            </span>
+                          </div>
+
+                          <div className="font-medium text-[#e8cb7a]">
+                            Куда везти: {cTitle.replace(/^\d+\.\s*/, '')}, {item.address} ({item.fridaySlot})
+                          </div>
+
+                          {itemsList.length > 0 && (
+                            <div className="rounded-xl border border-[#d4af37]/15 bg-black/30 px-3 py-2 text-gray-200">
+                              <div className="mb-1 text-[10px] uppercase tracking-wider text-[#d4af37]">Что везти:</div>
+                              <ul className="space-y-0.5">
+                                {itemsList.map((prod, idx) => {
+                                  const st = getStockByCity(stocksMap, prod.id);
+                                  const cityStock = st[cKey] ?? 0;
+                                  return (
+                                    <li key={`${prod.id || idx}-${idx}`}>
+                                      • {prod.name} — <strong>{prod.qty || 1} шт.</strong> ({Number(prod.price || 0).toLocaleString()} ₽)
+                                      <span className="ml-1.5 text-[11px] text-gray-400">
+                                        [склад {cKey}: {cityStock} шт. / всего: {formatWarehouseLabel(st)}]
+                                      </span>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            </div>
+                          )}
+
+                          <div className="text-[#d4af37]">
+                            Оплата: {item.paymentMethod === 'cash' ? 'Наличные' : 'Перевод'} • Сумма: <strong>{Number(item.totalSum || 0).toLocaleString()} ₽</strong>
+                          </div>
                         </div>
-                        <div className="text-gray-300">{item.address}</div>
-                        <div className="text-[#d4af37]">
-                          {item.fridaySlot} • {item.paymentMethod === 'cash' ? 'Наличные' : 'Перевод'} • {Number(item.totalSum || 0).toLocaleString()} ₽
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button onClick={() => handleCopyAddress(item.address, item.phone)} className="glass-pill rounded-lg p-2 text-gray-300 hover:text-white" title="Копировать адрес и телефон">
+                            <Copy className="h-4 w-4" />
+                          </button>
+                          {item.status !== 'approved' && item.status !== 'completed' && (
+                            <button
+                              onClick={() => handleStatusChange(item.id, 'approved')}
+                              className="btn-gold flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px]"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              <span>Одобрить</span>
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleStatusChange(item.id, 'completed')}
+                            className="rounded-lg border border-emerald-700/60 bg-emerald-950 px-3 py-1.5 text-[11px] text-emerald-200"
+                          >
+                            Доставлен
+                          </button>
+                          <button
+                            onClick={() => handleStatusChange(item.id, 'rejected')}
+                            className="rounded-lg border border-red-700/60 bg-red-950 px-3 py-1.5 text-[11px] text-red-200"
+                          >
+                            Отказ
+                          </button>
                         </div>
                       </div>
-                      <div className="flex items-center space-x-2">
-                        <button onClick={() => handleCopyAddress(item.address, item.phone)} className="glass-pill rounded-lg p-1.5 text-gray-300 hover:text-white" title="Копировать адрес">
-                          <Copy className="h-4 w-4" />
-                        </button>
-                        <button onClick={() => handleStatusChange(item.id, 'completed')} className="rounded-lg border border-emerald-700/60 bg-emerald-950 px-2.5 py-1 text-[11px] text-emerald-200">
-                          Доставлен
-                        </button>
-                        <button onClick={() => handleStatusChange(item.id, 'rejected')} className="rounded-lg border border-red-700/60 bg-red-950 px-2.5 py-1 text-[11px] text-red-200">
-                          Отказ
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
